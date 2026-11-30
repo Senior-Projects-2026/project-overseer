@@ -1,4 +1,3 @@
-
 package com.projectoverseer.server.chat;
 
 import com.projectoverseer.server.config.ServerConfig;
