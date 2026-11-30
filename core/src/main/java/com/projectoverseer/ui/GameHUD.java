@@ -55,7 +55,13 @@ public final class GameHUD implements Disposable {
     private final Drawable pickaxeDrawable;
     private final Drawable daggerDrawable;
 
+    private final Texture campfireTexture;
+    private final Texture woodenFenceTexture;
+    private final Texture stoneWallTexture;
 
+    private final Drawable campfireDrawable;
+    private final Drawable woodenFenceDrawable;
+    private final Drawable stoneWallDrawable;
 
     private static final int[] NUMBER_KEYS = {
         Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3,
@@ -202,6 +208,38 @@ public final class GameHUD implements Disposable {
             new TextureRegion(stoneTexture)
         );
 
+        campfireTexture = new Texture(
+            Gdx.files.internal(Assets.ITEM_CAMPFIRE)
+        );
+        campfireTexture.setFilter(
+            Texture.TextureFilter.Nearest,
+            Texture.TextureFilter.Nearest
+        );
+        campfireDrawable = new TextureRegionDrawable(
+            new TextureRegion(campfireTexture)
+        );
+
+        woodenFenceTexture = new Texture(
+            Gdx.files.internal(Assets.ITEM_WOODEN_FENCE)
+        );
+        woodenFenceTexture.setFilter(
+            Texture.TextureFilter.Nearest,
+            Texture.TextureFilter.Nearest
+        );
+        woodenFenceDrawable = new TextureRegionDrawable(
+            new TextureRegion(woodenFenceTexture)
+        );
+
+        stoneWallTexture = new Texture(
+            Gdx.files.internal(Assets.ITEM_STONE_WALL)
+        );
+        stoneWallTexture.setFilter(
+            Texture.TextureFilter.Nearest,
+            Texture.TextureFilter.Nearest
+        );
+        stoneWallDrawable = new TextureRegionDrawable(
+            new TextureRegion(stoneWallTexture)
+        );
 
         normalSlotTexture = createSlotTexture(false);
         selectedSlotTexture = createSlotTexture(true);
@@ -480,6 +518,24 @@ public final class GameHUD implements Disposable {
                     itemImages[i].setVisible(true);
                     itemLabels[i].setText("");
 
+                } else if ("campfire".equals(item.itemId())) {
+
+                    itemImages[i].setDrawable(campfireDrawable);
+                    itemImages[i].setVisible(true);
+                    itemLabels[i].setText("");
+
+                } else if ("wooden_fence".equals(item.itemId())) {
+
+                    itemImages[i].setDrawable(woodenFenceDrawable);
+                    itemImages[i].setVisible(true);
+                    itemLabels[i].setText("");
+
+                } else if ("stone_wall".equals(item.itemId())) {
+
+                    itemImages[i].setDrawable(stoneWallDrawable);
+                    itemImages[i].setVisible(true);
+                    itemLabels[i].setText("");
+
                 } else {
 
                     itemImages[i].setDrawable(null);
@@ -577,6 +633,9 @@ public final class GameHUD implements Disposable {
         pickaxeTexture.dispose();
         daggerTexture.dispose();
 
+        campfireTexture.dispose();
+        woodenFenceTexture.dispose();
+        stoneWallTexture.dispose();
     }
 
 }

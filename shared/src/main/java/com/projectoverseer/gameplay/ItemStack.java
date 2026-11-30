@@ -23,7 +23,8 @@ public record ItemStack(String itemId, int quantity) {
         }
 
         return switch (itemId) {
-            case "axe", "pickaxe", "sword" -> 1;
+            case "axe", "pickaxe", "sword", "campfire" -> 1;
+            case "wooden_fence", "stone_wall" -> 16;
             default -> MAX_STACK_SIZE;
         };
     }

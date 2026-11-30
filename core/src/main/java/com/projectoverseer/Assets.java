@@ -16,7 +16,9 @@ public final class Assets {
     public static final String ITEM_WOOD = "ui/items/wood.png";
     public static final String ITEM_STONE = "ui/items/stone.png";
     public static final String ITEM_BERRY = "ui/items/berry.png";
-
+    public static final String ITEM_CAMPFIRE = "ui/items/campfire.png";
+    public static final String ITEM_WOODEN_FENCE = "ui/items/fence.png";
+    public static final String ITEM_STONE_WALL = "ui/items/stone_wall.png";
 
     // --- HUD ---
     public static final String HUD_HEART_EMPTY = "ui/hud/health/container.png";
