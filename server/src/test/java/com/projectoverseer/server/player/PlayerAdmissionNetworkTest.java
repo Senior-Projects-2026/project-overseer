@@ -1,4 +1,3 @@
-
 package com.projectoverseer.server.player;
 
 import java.io.IOException;
