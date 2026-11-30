@@ -20,6 +20,7 @@ public final class ResourceGatheringRules {
             case TREE -> TREE_DAMAGE_REQUIRED;
             case ROCK -> ROCK_DAMAGE_REQUIRED;
             case BERRY_BUSH -> BERRY_DAMAGE_REQUIRED;
+            case CAMPFIRE -> 8; // TODO
             default -> 0;
         };
     }
@@ -38,6 +39,7 @@ public final class ResourceGatheringRules {
             case TREE -> "axe".equals(itemId) ? 3 : 1;
             case ROCK -> "pickaxe".equals(itemId) ? 7 : 1;
             case BERRY_BUSH -> 1;
+            case CAMPFIRE -> 1; // TODO
             default -> 0;
         };
     }

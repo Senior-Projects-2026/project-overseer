@@ -30,6 +30,8 @@ import com.projectoverseer.shared.Network;
 import com.projectoverseer.shared.Network.AttackAccepted;
 import com.projectoverseer.shared.Network.AttackRequest;
 import com.projectoverseer.shared.Network.BerryBushUpdated;
+import com.projectoverseer.shared.Network.CampfireHit;
+import com.projectoverseer.shared.Network.CampfireRemoved;
 import com.projectoverseer.shared.Network.CollectBerryBush;
 import com.projectoverseer.shared.Network.ConsumeItemRequest;
 import com.projectoverseer.shared.Network.CraftRequest;
@@ -42,6 +44,7 @@ import com.projectoverseer.shared.Network.PlayerHunger;
 import com.projectoverseer.shared.Network.PlayerLeft;
 import com.projectoverseer.shared.Network.PlayerPosition;
 import com.projectoverseer.shared.Network.PositionUpdate;
+import com.projectoverseer.shared.Network.PunchCampfire;
 import com.projectoverseer.shared.Network.PunchRock;
 import com.projectoverseer.shared.Network.PunchTree;
 import com.projectoverseer.shared.Network.RespawnRequest;
@@ -260,6 +263,22 @@ public class Main extends ApplicationAdapter {
                             updated.tileX,
                             updated.tileY,
                             updated.count
+                        );
+                    });
+                }
+                else if (object instanceof CampfireHit hit) {
+                    Gdx.app.postRunnable(() -> {
+                        worldObjectRenderer.triggerResourceShake(
+                            hit.tileX,
+                            hit.tileY
+                        );
+                    });
+                }
+                else if (object instanceof CampfireRemoved removed) {
+                    Gdx.app.postRunnable(() -> {
+                        removeCampfireFromWorld(
+                            removed.tileX,
+                            removed.tileY
                         );
                     });
                 }
@@ -558,6 +577,12 @@ public class Main extends ApplicationAdapter {
                 resource.tileX(),
                 resource.tileY()
             ));
+        } else if (resource.type() == ResourceType.CAMPFIRE) {
+            client.sendTCP(new PunchCampfire(
+                resource.tileX(),
+                resource.tileY(),
+                player.getInventory().getSelectedSlot()
+            ));
         }
     }
 
@@ -750,6 +775,31 @@ private void removeTreeFromWorld(int tileX, int tileY) {
             int localY = Chunk.localCoordinate(tileY);
 
             chunk.setResource(localX, localY, ResourceType.BERRY_BUSH, count);
+            return;
+        }
+    }
+
+    private void removeCampfireFromWorld(int tileX, int tileY) {
+        destroyedResources.add(resourceKey(tileX, tileY));
+
+        int chunkX = Chunk.chunkCoordinate(tileX);
+        int chunkY = Chunk.chunkCoordinate(tileY);
+
+        for (Chunk chunk : chunks) {
+            if (chunk.getChunkX() != chunkX
+                || chunk.getChunkY() != chunkY) {
+                continue;
+            }
+
+            int localX = Chunk.localCoordinate(tileX);
+            int localY = Chunk.localCoordinate(tileY);
+
+            WorldResource resource = chunk.getResource(localX, localY);
+
+            if (resource != null
+                && resource.type() == ResourceType.CAMPFIRE) {
+                chunk.removeResource(localX, localY);
+            }
             return;
         }
     }
