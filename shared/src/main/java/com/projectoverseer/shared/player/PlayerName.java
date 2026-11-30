@@ -1,4 +1,3 @@
-
 package com.projectoverseer.shared.player;
 
 import com.projectoverseer.config.SharedConfig;
