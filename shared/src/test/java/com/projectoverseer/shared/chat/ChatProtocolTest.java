@@ -1,4 +1,3 @@
-
 package com.projectoverseer.shared.chat;
 
 import com.esotericsoftware.kryo.Kryo;
