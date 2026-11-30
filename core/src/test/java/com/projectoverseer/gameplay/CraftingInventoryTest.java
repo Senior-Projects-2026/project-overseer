@@ -31,8 +31,13 @@ public class CraftingInventoryTest {
         for (CraftingRecipe recipe : CraftingRecipe.values()) {
             Inventory inventory = new Inventory();
 
-            inventory.addItem("wood", recipe.getWoodCost());
-            inventory.addItem("stone", recipe.getStoneCost());
+            if (recipe.getWoodCost() > 0) {
+                inventory.addItem("wood", recipe.getWoodCost());
+            }
+
+            if (recipe.getStoneCost() > 0) {
+                inventory.addItem("stone", recipe.getStoneCost());
+            }
 
             assertTrue(inventory.tryCraft(recipe));
 
