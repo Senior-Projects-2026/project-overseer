@@ -78,11 +78,6 @@ public final class WorldGenerator {
             }
         }
 
-        if (chunkX == 0 && chunkY == 0) {
-            chunk.setResource(CAMPFIRE_X, CAMPFIRE_Y, ResourceType.CAMPFIRE);
-        }
-
-
         return chunk;
     }
 
@@ -96,6 +91,11 @@ public final class WorldGenerator {
 
     /** Baseline resource at a global tile, or null. Resources never occupy water. */
     public WorldResource resourceAt(int tileX, int tileY) {
+        if (tileX == CAMPFIRE_X && tileY == CAMPFIRE_Y) {
+            // generates a campfire next to original spawn point
+            return new WorldResource(ResourceType.CAMPFIRE, tileX, tileY, 1);
+        }
+
         ResourceType type = resourceTypeAt(tileX, tileY, terrainAt(tileX, tileY));
 
         if (type == null) return null;
