@@ -6,7 +6,7 @@ import com.projectoverseer.shared.crafting.CraftingRecipe;
 
 public final class Inventory {
 
-    public static final int SLOT_COUNT = 9;
+    public static final int SLOT_COUNT = 9; // FIXME hardcoded values... naughty naughty
 
     private final ItemStack[] slots = new ItemStack[SLOT_COUNT];
 
