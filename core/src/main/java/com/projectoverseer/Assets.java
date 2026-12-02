@@ -16,7 +16,9 @@ public final class Assets {
     public static final String ITEM_WOOD = "ui/items/wood.png";
     public static final String ITEM_STONE = "ui/items/stone.png";
     public static final String ITEM_BERRY = "ui/items/berry.png";
-
+    public static final String ITEM_CAMPFIRE = "ui/items/campfire.png";
+    public static final String ITEM_WOODEN_FENCE = "ui/items/fence.png";
+    public static final String ITEM_STONE_WALL = "ui/items/stone_wall.png";
 
     // --- HUD ---
     public static final String HUD_HEART_EMPTY = "ui/hud/health/container.png";
@@ -33,6 +35,7 @@ public final class Assets {
     public static final String WORLD_ROCK_3 = "world/rock-3.png";
     public static final String WORLD_BERRY_BUSH = "world/berry_bush.png";
     public static final String WORLD_BUSH = "world/bush.png";    
+    public static final String WORLD_CAMPFIRE = "world/campfire.png";
 
     // --- Audio ---
     public static final String MUSIC_MENU = "sounds/background/menu_background.mp3";

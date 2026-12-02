@@ -4,7 +4,11 @@ public enum CraftingRecipe {
 
     AXE("axe", 2, 3),
     PICKAXE("pickaxe", 2, 3),
-    SWORD("sword", 1, 2);
+    SWORD("sword", 1, 2),
+    CAMPFIRE("campfire", 5, 3),
+    WOODEN_FENCE("wooden_fence", 6, 0),
+    STONE_WALL("stone_wall", 0, 6);
+
 
     private final String itemId;
     private final int woodCost;

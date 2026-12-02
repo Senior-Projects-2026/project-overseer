@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.Animation;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Disposable;
@@ -14,17 +15,21 @@ import com.badlogic.gdx.utils.TimeUtils;
 import com.projectoverseer.Assets;
 import com.projectoverseer.entities.Player;
 import com.projectoverseer.shared.world.Chunk;
-import com.projectoverseer.shared.world.ResourceType;
 import com.projectoverseer.shared.world.WorldResource;
+
 
 /** Draws resources and all players in a common back-to-front ground-Y order. */
 public final class WorldObjectRenderer implements Disposable {
     private final List<Texture> textures = new ArrayList<>();
     private final List<DrawEntry> entries = new ArrayList<>();
+
     private final TextureRegion tree;
     private final TextureRegion[] rocks;
     private final TextureRegion berryBush;
     private final TextureRegion depletedBush;
+    private final Animation<TextureRegion> campfire;
+    private float animationTime;
+
     private static final float TREE_SHAKE_DURATION = 0.18f;
     private static final float TREE_SHAKE_OFFSET = 2f;
     private final LongMap<Long> shakingTrees = new LongMap<>();
@@ -41,6 +46,7 @@ public final class WorldObjectRenderer implements Disposable {
             };
             berryBush = load(Assets.WORLD_BERRY_BUSH, 0, 0, 500, 500);
             depletedBush = load(Assets.WORLD_BUSH, 0, 0, 500, 500);
+            campfire = loadAnimation(Assets.WORLD_CAMPFIRE, 256, 1024, 0.12f);
         } catch (RuntimeException e) {
             dispose();
             throw e;
@@ -54,12 +60,49 @@ public final class WorldObjectRenderer implements Disposable {
         return new TextureRegion(texture, x, y, width, height);
     }
 
+    private Animation<TextureRegion> loadAnimation(String path, int frameWidth, int frameHeight, float frameDuration) {
+        Texture texture = new Texture(path);
+        textures.add(texture);
+
+        texture.setFilter(
+            Texture.TextureFilter.Nearest,
+            Texture.TextureFilter.Nearest
+        );
+
+        TextureRegion[][] frames = TextureRegion.split(
+            texture,
+            frameWidth,
+            frameHeight
+        );
+
+        TextureRegion[] animationFrames = new TextureRegion[
+            frames.length * frames[0].length
+        ];
+
+        int index = 0;
+        for (TextureRegion[] row : frames) {
+            for (TextureRegion frame : row) {
+                animationFrames[index++] = frame;
+            }
+        }
+
+        Animation<TextureRegion> animation =
+            new Animation<>(frameDuration, animationFrames);
+
+        animation.setPlayMode(Animation.PlayMode.LOOP);
+
+        return animation;
+    }
+
     /** Caller owns the begun batch, configured with the world camera projection. */
     public void render(SpriteBatch batch, Iterable<Chunk> chunks, OrthographicCamera camera,
                        Player localPlayer, Iterable<Player> otherPlayers) {
         entries.clear();
         VisibleTileBounds view = VisibleTileBounds.fromView(camera.position.x, camera.position.y,
             camera.viewportWidth, camera.viewportHeight, camera.zoom);
+
+        animationTime += com.badlogic.gdx.Gdx.graphics.getDeltaTime();
+
         for (Chunk chunk : chunks) {
             for (WorldResource resource : chunk.getResources()) {
                 ResourceAppearance.Placement placement = ResourceAppearance.placement(resource);
@@ -68,17 +111,15 @@ public final class WorldObjectRenderer implements Disposable {
                 if (!placement.intersects(view)) continue;
                 TextureRegion region;
 
-                if (resource.type() == ResourceType.TREE) {
-                    region = tree;
-                } else if (resource.type() == ResourceType.ROCK) {
-                    region = rocks[ResourceAppearance.rockVariant(
+                region = switch (resource.type()) {
+                    case TREE -> tree;
+                    case ROCK -> rocks[ResourceAppearance.rockVariant(
                         resource.tileX(),
                         resource.tileY()
                     )];
-                } else {
-                    region = resource.count() > 0 ? berryBush : depletedBush;
-                }
-
+                    case BERRY_BUSH -> resource.count() > 0 ? berryBush : depletedBush;
+                    case CAMPFIRE -> campfire.getKeyFrame(animationTime);
+                };
 
                 float drawX = placement.x();
 

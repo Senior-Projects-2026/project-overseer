@@ -28,6 +28,8 @@ import com.projectoverseer.shared.Network;
 import com.projectoverseer.shared.Network.AttackAccepted;
 import com.projectoverseer.shared.Network.AttackRequest;
 import com.projectoverseer.shared.Network.BerryBushUpdated;
+import com.projectoverseer.shared.Network.CampfireHit;
+import com.projectoverseer.shared.Network.CampfireRemoved;
 import com.projectoverseer.shared.Network.CollectBerryBush;
 import com.projectoverseer.shared.Network.ConsumeItemRequest;
 import com.projectoverseer.shared.Network.CraftRequest;
@@ -40,6 +42,7 @@ import com.projectoverseer.shared.Network.PlayerHunger;
 import com.projectoverseer.shared.Network.PlayerLeft;
 import com.projectoverseer.shared.Network.PlayerPosition;
 import com.projectoverseer.shared.Network.PositionUpdate;
+import com.projectoverseer.shared.Network.PunchCampfire;
 import com.projectoverseer.shared.Network.PunchRock;
 import com.projectoverseer.shared.Network.PunchTree;
 import com.projectoverseer.shared.Network.RespawnRequest;
@@ -100,6 +103,7 @@ public class ServerLauncher {
     // Resource gathering constants (unified from shared)
     private static final int TREE_HITS_REQUIRED = ResourceGatheringRules.damageRequired(ResourceType.TREE);
     private static final int ROCK_HITS_REQUIRED = ResourceGatheringRules.damageRequired(ResourceType.ROCK);
+    private static final int CAMPFIRE_HITS_REQUIRED = ResourceGatheringRules.damageRequired(ResourceType.CAMPFIRE);
     private static final float TILE_SIZE = ResourceGatheringRules.TILE_SIZE;
     private static final float PUNCH_RANGE = ResourceGatheringRules.PUNCH_RANGE;
     private static final long PUNCH_COOLDOWN_NS =
@@ -159,6 +163,9 @@ public class ServerLauncher {
 
         List<BerryBushUpdated> depletedBerryBushes = new ArrayList<>();
 
+        Map<Long, Integer> campfireHits = new HashMap<>();
+        List<CampfireRemoved> destroyedCampfires = new ArrayList<>();
+        
 
         server.addListener(new Listener() {
 
@@ -248,6 +255,10 @@ public class ServerLauncher {
 
                         for (BerryBushUpdated updated : depletedBerryBushes) {
                             connection.sendTCP(updated);
+                        }
+                      
+                      for (CampfireRemoved removed : destroyedCampfires) {
+                            connection.sendTCP(removed);
                         }
 
                         return;
@@ -649,6 +660,100 @@ public class ServerLauncher {
 
                         System.out.println("SERVER: Successfully collected "
                             + berryCount + " berry");
+                    }
+                    else if (object instanceof PunchCampfire punch) {
+                        int playerId = connection.getID();
+
+                        PlayerPosition playerPosition = players.get(playerId);
+                        if (playerPosition == null) return;
+
+                        Chunk chunk = findChunk(punch.tileX, punch.tileY);
+                        if (chunk == null) return;
+
+                        int localX = Chunk.localCoordinate(punch.tileX);
+                        int localY = Chunk.localCoordinate(punch.tileY);
+
+                        WorldResource resource = chunk.getResource(localX, localY);
+
+                        if (resource == null || resource.type() != ResourceType.CAMPFIRE) {
+                            return;
+                        }
+
+                        float campfireX = (punch.tileX + 0.5f) * TILE_SIZE;
+                        float campfireY = (punch.tileY + 0.5f) * TILE_SIZE;
+
+                        float dx = playerPosition.x + 16f - campfireX;
+                        float dy = playerPosition.y + 16f - campfireY;
+
+                        if (dx * dx + dy * dy > PUNCH_RANGE * PUNCH_RANGE) {
+                            return;
+                        }
+
+                        long now = System.nanoTime();
+                        Long lastPunch = lastPunchTime.get(playerId);
+
+                        if (lastPunch != null && now - lastPunch < PUNCH_COOLDOWN_NS) {
+                            return;
+                        }
+
+                        Inventory inventory = playerInventories.get(playerId);
+
+                        if (inventory == null || !inventory.hasRoomFor("campfire")) {
+                            return;
+                        }
+
+                        int damage = ResourceGatheringRules.hitDamage(
+                            ResourceType.CAMPFIRE,
+                            inventory,
+                            punch.selectedSlot
+                        );
+
+                        if (damage <= 0) return;
+
+                        lastPunchTime.put(playerId, now);
+
+                        long campfireId =
+                            ((long) punch.tileX << 32) | (punch.tileY & 0xFFFFFFFFL);
+
+                        int hits = campfireHits.getOrDefault(campfireId, 0) + damage;
+
+                        server.sendToAllTCP(new CampfireHit(
+                            punch.tileX,
+                            punch.tileY,
+                            hits
+                        ));
+
+                        if (hits < CAMPFIRE_HITS_REQUIRED) {
+                            campfireHits.put(campfireId, hits);
+
+                            System.out.println(
+                                "SERVER: Campfire hit " + hits + "/" + CAMPFIRE_HITS_REQUIRED
+                            );
+                            return;
+                        }
+
+                        if (inventory.addItem("campfire", 1) != 0) {
+                            return;
+                        }
+
+                        campfireHits.remove(campfireId);
+                        chunk.removeResource(localX, localY);
+
+                        sendInventorySync(connection, inventory);
+
+                        CampfireRemoved removed = new CampfireRemoved(
+                            punch.tileX,
+                            punch.tileY
+                        );
+
+                        destroyedCampfires.add(removed);
+                        server.sendToAllTCP(removed);
+
+                        System.out.println(
+                            "SERVER: Player " + playerId
+                                + " destroyed campfire at "
+                                + punch.tileX + ", " + punch.tileY
+                        );
                     }
                     else if (object instanceof CraftRequest request) {
 

@@ -63,6 +63,10 @@ public class Network {
         kryo.register(BerryBushUpdated.class);
         kryo.register(ConsumeItemRequest.class);
 
+        kryo.register(PunchCampfire.class);
+        kryo.register(CampfireHit.class);
+        kryo.register(CampfireRemoved.class);
+
         kryo.register(String[].class);
         kryo.register(int[].class);
         kryo.register(InventorySync.class);
@@ -304,6 +308,46 @@ public class Network {
 
         public ConsumeItemRequest(int selectedSlot) {
             this.selectedSlot = selectedSlot;
+        }
+    }
+
+    public static class PunchCampfire {
+        public int tileX;
+        public int tileY;
+        public int selectedSlot;
+
+        public PunchCampfire() {}
+
+        public PunchCampfire(int tileX, int tileY, int selectedSlot) {
+            this.tileX = tileX;
+            this.tileY = tileY;
+            this.selectedSlot = selectedSlot;
+        }
+    }
+
+    public static class CampfireHit {
+        public int tileX;
+        public int tileY;
+        public int hitCount;
+
+        public CampfireHit() {}
+
+        public CampfireHit(int tileX, int tileY, int hitCount) {
+            this.tileX = tileX;
+            this.tileY = tileY;
+            this.hitCount = hitCount;
+        }
+    }
+
+    public static class CampfireRemoved {
+        public int tileX;
+        public int tileY;
+
+        public CampfireRemoved() {}
+
+        public CampfireRemoved(int tileX, int tileY) {
+            this.tileX = tileX;
+            this.tileY = tileY;
         }
     }
 
