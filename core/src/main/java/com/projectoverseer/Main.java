@@ -36,6 +36,8 @@ import com.projectoverseer.shared.Network.CraftRequest;
 import com.projectoverseer.shared.Network.CraftResult;
 import com.projectoverseer.shared.Network.GameEnd;
 import com.projectoverseer.shared.Network.InventorySync;
+import com.projectoverseer.shared.Network.MobSnapshot;
+import com.projectoverseer.shared.Network.MobSync;
 import com.projectoverseer.shared.Network.Ping;
 import com.projectoverseer.shared.Network.PlayerHealth;
 import com.projectoverseer.shared.Network.PlayerHunger;
@@ -62,6 +64,7 @@ import com.projectoverseer.ui.GameHUD;
 import com.projectoverseer.ui.MainMenu;
 import com.projectoverseer.ui.RespawnScreen;
 import com.projectoverseer.world.TileRenderer;
+import com.projectoverseer.world.MobRenderer;
 import com.projectoverseer.world.WorldObjectRenderer;
 
 
@@ -91,8 +94,10 @@ public class Main extends ApplicationAdapter {
     private Player player;
     private final Map<Integer, Player> otherPlayers = new HashMap<>();
     private final Map<Integer, Long> movementRevisions = new HashMap<>();
+    private final Map<String, MobSnapshot> mobs = new HashMap<>();
     private TileRenderer tileRenderer;
     private WorldObjectRenderer worldObjectRenderer;
+    private MobRenderer mobRenderer;
 
     private ChunkManager chunkManager;
     private static final int CHUNK_LOAD_RADIUS = ClientConfig.getInt("world.chunk.load.radius", 2);
@@ -122,6 +127,7 @@ public class Main extends ApplicationAdapter {
         viewport = new FitViewport(camWidth, camHeight, camera);
         tileRenderer = new TileRenderer();
         worldObjectRenderer = new WorldObjectRenderer();
+        mobRenderer = new MobRenderer();
         chunks = List.of();
         dayNightRenderer = new DayNightRenderer();
 
@@ -200,6 +206,10 @@ public class Main extends ApplicationAdapter {
                         movementRevisions.remove(leftId);
                         if (removed != null) removed.dispose();
                     });
+                } else if (object instanceof MobSync sync) {
+                    if (sync.mobs != null) {
+                        Gdx.app.postRunnable(() -> applyMobSync(sync));
+                    }
                 } else if (object instanceof TimeSync) {
                     TimeSync sync = (TimeSync) object;
                     currentDay = sync.currentDay;
@@ -397,6 +407,7 @@ public class Main extends ApplicationAdapter {
         }
         destroyedResources.clear();
         depletedBerryBushes.clear();
+        mobs.clear();
         gameState = GameState.CONNECTING;
         connectionError = null;
         chunks = List.of();
@@ -665,6 +676,7 @@ public class Main extends ApplicationAdapter {
         batch.begin();
         tileRenderer.render(batch, chunks, camera);
         worldObjectRenderer.render(batch, chunks, camera, player, otherPlayers.values());
+        mobRenderer.render(batch, mobs.values());
         batch.end();
 
         hud.render(Gdx.graphics.getDeltaTime());
@@ -766,6 +778,7 @@ private void removeTreeFromWorld(int tileX, int tileY) {
         disposeOtherPlayers();
         if (tileRenderer != null) tileRenderer.dispose();
         if (worldObjectRenderer != null) worldObjectRenderer.dispose();
+        if (mobRenderer != null) mobRenderer.dispose();
         if (dayNightRenderer != null) dayNightRenderer.dispose();
         if (craftingMenu != null) craftingMenu.dispose();
         if (hud != null) hud.dispose();
@@ -777,6 +790,19 @@ private void removeTreeFromWorld(int tileX, int tileY) {
         otherPlayers.clear();
         movementRevisions.clear();
 
+    }
+
+    private void applyMobSync(MobSync sync) {
+        Set<String> activeIds = new HashSet<>();
+        for (MobSnapshot mob : sync.mobs) {
+            if (mob == null || mob.id == null || mob.id.isBlank() || mob.type == null
+                || !Float.isFinite(mob.x) || !Float.isFinite(mob.y)) {
+                continue;
+            }
+            activeIds.add(mob.id);
+            mobs.put(mob.id, mob);
+        }
+        mobs.keySet().removeIf(id -> !activeIds.contains(id));
     }
 
     /**

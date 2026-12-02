@@ -70,6 +70,9 @@ public class Network {
         kryo.register(PlayerHealth.class);
         kryo.register(PlayerHunger.class);
         kryo.register(RespawnRequest.class);
+        kryo.register(MobSnapshot.class);
+        kryo.register(MobSnapshot[].class);
+        kryo.register(MobSync.class);
     }
 
     // 3. DTOs
@@ -170,6 +173,25 @@ public class Network {
         public int playerId;
         public PlayerLeft() {}
         public PlayerLeft(int playerId) { this.playerId = playerId; }
+    }
+
+    /** One server-authoritative hostile-mob state in a complete {@link MobSync} snapshot. */
+    public static class MobSnapshot {
+        public String id;
+        public String type;
+        public String state;
+        public float x;
+        public float y;
+        public float health;
+
+        public MobSnapshot() {}
+    }
+
+    /** Complete snapshot allows clients to remove dead/despawned enemies deterministically. */
+    public static class MobSync {
+        public MobSnapshot[] mobs;
+
+        public MobSync() {}
     }
 
     // Game state
