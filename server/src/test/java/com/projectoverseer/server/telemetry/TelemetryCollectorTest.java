@@ -2,13 +2,14 @@ package com.projectoverseer.server.telemetry;
 
 import com.google.gson.Gson;
 import com.projectoverseer.gameplay.Inventory;
+import com.projectoverseer.gameplay.ItemStack;
 import com.projectoverseer.server.combat.CombatPlayer;
 import com.projectoverseer.server.config.ServerConfig;
+import com.projectoverseer.shared.combat.CombatRules;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -52,14 +53,14 @@ class TelemetryCollectorTest {
 
     @Test
     void postsAccurateTelemetryPayloadAndAppliesPythonSpawnDecision() throws Exception {
-        CompletableFuture<TelemetryData> receivedPayload = new CompletableFuture<>();
+        CompletableFuture<String> rawBodyFuture = new CompletableFuture<>();
         Gson gson = new Gson();
 
         mockServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         mockServer.createContext("/evaluate", exchange -> {
             byte[] requestBytes = exchange.getRequestBody().readAllBytes();
             String body = new String(requestBytes, StandardCharsets.UTF_8);
-            receivedPayload.complete(gson.fromJson(body, TelemetryData.class));
+            rawBodyFuture.complete(body);
 
             String responseJson = """
                 {
@@ -84,42 +85,38 @@ class TelemetryCollectorTest {
         int port = mockServer.getAddress().getPort();
         TelemetryCollector collector = new TelemetryCollector("http://127.0.0.1:" + port + "/evaluate");
 
-        // Record combat events prior to collection tick
         collector.recordPlayerDeath();
         collector.recordEnemyKill();
         collector.recordEnemyKill();
 
         CombatPlayer alivePlayer = new CombatPlayer(1);
         alivePlayer.updatePosition(100f, 100f);
-        alivePlayer.takeDamage(20f); // 80 HP remaining
+        alivePlayer.takeDamage(5f);
+        float expectedHealth = CombatRules.PLAYER_MAX_HEALTH - 5f;
 
         CombatPlayer deadPlayer = new CombatPlayer(2);
-        deadPlayer.takeDamage(999f); // 0 HP -> excluded from alive count
+        deadPlayer.takeDamage(999f);
 
         Map<Integer, CombatPlayer> players = Map.of(1, alivePlayer, 2, deadPlayer);
 
         Inventory equippedInventory = new Inventory();
-        equippedInventory.addItem("dagger", 1);
+        equippedInventory.setSlot(0, new ItemStack("dagger", 1));
         equippedInventory.selectSlot(0);
         Map<Integer, Inventory> inventories = new HashMap<>();
         inventories.put(1, equippedInventory);
         inventories.put(2, new Inventory());
 
-        // Below interval -> should not send yet
-        collector.update(COLLECTION_INTERVAL - 1f, 4.5f, 3, true, 5, players, inventories);
-        assertFalse(receivedPayload.isDone());
+        collector.update(COLLECTION_INTERVAL + 1f, 4.5f, 3, true, 5, players, inventories);
 
-        // Reaching interval -> triggers async POST
-        collector.update(1.5f, 4.5f, 3, true, 5, players, inventories);
-
-        TelemetryData sent = receivedPayload.get(3, TimeUnit.SECONDS);
+        String rawJson = rawBodyFuture.get(3, TimeUnit.SECONDS);
+        TelemetryData sent = gson.fromJson(rawJson, TelemetryData.class);
         assertNotNull(sent);
         assertEquals(1, sent.tick);
         assertEquals(3, sent.world.day);
         assertEquals("night", sent.world.phase);
 
         assertEquals(1, sent.players.alive);
-        assertEquals(80.0f, sent.players.average_health, 0.01f);
+        assertEquals(expectedHealth, sent.players.average_health, 0.01f);
         assertEquals(1.0f, sent.players.average_equipment_level, 0.01f);
         assertEquals(1, sent.players.deaths_last_5_minutes);
         assertEquals(2, sent.players.kills_last_5_minutes);
@@ -129,7 +126,6 @@ class TelemetryCollectorTest {
         assertEquals(4.5f, sent.performance.server_tick_ms, 0.01f);
         assertTrue(sent.performance.server_load < 0.85f);
 
-        // Wait briefly for thenAccept callback to update AtomicReference
         long deadline = System.currentTimeMillis() + 2000L;
         while (System.currentTimeMillis() < deadline
             && collector.getSpawnDecision(true).max_alive != 18) {

@@ -24,7 +24,6 @@ class AiCombatIntegrationTest {
     private record TestPlayerTarget(CombatPlayer player) implements Targetable {
         @Override
         public Vector2 getPosition() {
-            // Center of 32x32 player hitbox
             return new Vector2(player.x() + 16f, player.y() + 16f);
         }
 
@@ -65,15 +64,15 @@ class AiCombatIntegrationTest {
         combatSystem.register(wolf);
 
         CombatPlayer player = new CombatPlayer(1);
-        player.updatePosition(60f, 84f); // Center at (76, 100) -> 24 units left of wolf
+        player.updatePosition(66f, 84f); // Center at (82, 100) -> 18 units left of wolf
+        combatSystem.register(player);
         TestPlayerTarget playerTarget = new TestPlayerTarget(player);
         Inventory inventory = new Inventory();
 
         AttackValidator validator = new AttackValidator(CombatConfig.defaults());
-        // AttackRequest takes (selectedSlot, aimX, aimY) in world coordinates
         AttackRequest req = new AttackRequest(0, 100f, 100f);
 
-        AttackValidator.Swing swing = validator.accept(1, inventory, 76f, 100f, true, req, 1_000_000_000L);
+        AttackValidator.Swing swing = validator.accept(1, inventory, 82f, 100f, true, req, 1_000_000_000L);
         assertNotNull(swing);
 
         List<CombatTarget> hits = combatSystem.resolve(player.combatId(), swing);
@@ -85,7 +84,6 @@ class AiCombatIntegrationTest {
         wolf.onDamagedBy(playerTarget);
         assertSame(playerTarget, wolf.getTargetEntity());
 
-        // After 0.15s HURT stun expires, wolf must transition to CHASE
         aiSystem.update(0.20f, List.of(playerTarget));
         assertEquals(EntityState.CHASE, wolf.getCurrentState());
     }
@@ -94,16 +92,14 @@ class AiCombatIntegrationTest {
     void wolfChasesAttacksAndDamagesPlayerWithinRange() {
         AiEntity wolf = aiSystem.spawn("wolf-1", 100f, 100f, wolfConfig);
         CombatPlayer player = new CombatPlayer(1);
-        player.updatePosition(134f, 84f); // Center at (150, 100) -> 50 units away (inside aggro, outside attackRange)
+        player.updatePosition(134f, 84f);
         TestPlayerTarget playerTarget = new TestPlayerTarget(player);
 
         float initialHealth = player.health();
 
-        // Tick 1: scan acquires target -> IDLE transitions to CHASE
         aiSystem.update(0.05f, List.of(playerTarget));
         assertEquals(EntityState.CHASE, wolf.getCurrentState());
 
-        // Advance enough time for wolf (90 u/s) to close 22+ units into attackRange (28) and attack
         for (int i = 0; i < 10; i++) {
             aiSystem.update(0.05f, List.of(playerTarget));
         }
@@ -122,7 +118,7 @@ class AiCombatIntegrationTest {
         TestPlayerTarget playerTarget = new TestPlayerTarget(player);
 
         wolf.takeDamage(999f);
-        wolf.onDamagedBy(playerTarget); // Must not assign target to dead entity
+        wolf.onDamagedBy(playerTarget);
 
         assertFalse(wolf.isAlive());
         assertEquals(EntityState.DEAD, wolf.getCurrentState());
@@ -154,7 +150,7 @@ class AiCombatIntegrationTest {
         assertEquals(50f, wolf.getHealth(), 0.001f);
         assertEquals(EntityState.IDLE, wolf.getCurrentState());
         assertNull(wolf.getTargetEntity());
-        assertEquals(212f, wolf.getPosition().x, 0.001f); // center = x + COMBAT_SIZE/2
+        assertEquals(212f, wolf.getPosition().x, 0.001f);
         assertEquals(212f, wolf.getPosition().y, 0.001f);
     }
 }
