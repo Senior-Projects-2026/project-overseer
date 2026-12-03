@@ -2,6 +2,7 @@ package com.projectoverseer.server.telemetry;
 
 import com.projectoverseer.gameplay.Inventory;
 import com.projectoverseer.server.combat.CombatPlayer;
+import com.projectoverseer.shared.world.WeatherType;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -30,10 +31,10 @@ class TelemetryCollectorTest {
             collector.recordEnemyKill();
 
             // Simulate 10 seconds passing (Daytime)
-            collector.update(10f, 1, false, 0, players, inventories);
+            collector.update(10f, 1, false, 0, players, inventories, WeatherType.CLEAR.name());
 
             // Simulate 25 more seconds (Nighttime, triggers HTTP request)
-            collector.update(25f, 1, true, 0, players, inventories);
+            collector.update(25f, 1, true, 0, players, inventories, WeatherType.CLEAR.name());
         }, "The collector should gracefully handle updates and event tracking without crashing");
     }
 }
