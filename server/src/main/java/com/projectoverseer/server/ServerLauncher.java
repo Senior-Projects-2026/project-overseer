@@ -27,6 +27,7 @@ import com.projectoverseer.server.config.ServerConfig;
 import com.projectoverseer.server.survival.SurvivalPlayer;
 import com.projectoverseer.server.survival.SurvivalRules;
 import com.projectoverseer.server.survival.SurvivalSystem;
+import com.projectoverseer.server.telemetry.OverseerDecision;
 import com.projectoverseer.server.telemetry.TelemetryCollector;
 import com.projectoverseer.shared.Network;
 import com.projectoverseer.shared.Network.AttackAccepted;
@@ -117,6 +118,12 @@ public class ServerLauncher {
     private static float regenerationHealthSyncTimer = 0f;
     private static final float REGENERATION_HEALTH_SYNC_INTERVAL = ServerConfig.getFloat("gameplay.regeneration.health.sync.interval", 1f);
 
+    private static float mobSpawnTimer = 0f;
+    private static int nextMobSeq = 1;
+    private static final float MIN_SPAWN_RADIUS = ServerConfig.getFloat("ai.spawn.min.radius", 380f);
+    private static final float MAX_SPAWN_RADIUS = ServerConfig.getFloat("ai.spawn.max.radius", 750f);
+    private static final float MOB_DESPAWN_RADIUS = ServerConfig.getFloat("ai.despawn.radius", 1100f);
+
     public static void main(String[] args) throws IOException {
         long defaultSeed = Long.parseLong(Network.CONFIG.getProperty("world.seed", "123"));
         long worldSeed = ServerConfig.getLong("world.seed", defaultSeed);
@@ -138,7 +145,6 @@ public class ServerLauncher {
         combatSystem = combat;
         combatPlayers = new HashMap<>();
         aiPlayers = new HashMap<>();
-        spawnInitialAggressiveMobs(combat);
 
         survival = new SurvivalSystem();
         survivalPlayers = new HashMap<>();
@@ -324,6 +330,7 @@ public class ServerLauncher {
                         if (mobsChanged) {
                             for (AiEntity deadEnemy : aiSystem.removeDead()) {
                                 combatSystem.remove(deadEnemy.combatId());
+                                overseerTelemetry.recordEnemyKill();
                             }
                             server.sendToAllUDP(createMobSync());
                         }
@@ -657,6 +664,7 @@ public class ServerLauncher {
                         timeTimer = 0;
                         syncTimer = 0;
                         mobSyncTimer = 0;
+                        mobSpawnTimer = 0;
                         day = 1;
                         System.out.println("SERVER: All players disconnected. Game stopped.");
                     }
@@ -815,18 +823,23 @@ public class ServerLauncher {
     }
 
     public static void update(float delta, Server server) {
+        long tickStartNs = System.nanoTime();
         processGameTasks();
 
         if (!gameStarted || server.getConnections().isEmpty()) return;
+
+        boolean isNight = timeTimer > DAY_LENGTH_SECONDS * NIGHT_THRESHOLD;
 
         handleDeadPlayers(survival.update(delta, survivalPlayers, combatPlayers), server);
         syncHunger(delta, server);
         syncStarvationHealth(delta, server);
         syncRegenerationHealth(delta, server);
 
+        updateMobSpawning(delta, isNight);
         aiSystem.update(delta, aiPlayers.values());
         for (AiEntity deadEnemy : aiSystem.removeDead()) {
             combatSystem.remove(deadEnemy.combatId());
+            overseerTelemetry.recordEnemyKill();
         }
         mobSyncTimer += delta;
         if (mobSyncTimer >= MOB_SYNC_INTERVAL) {
@@ -834,9 +847,8 @@ public class ServerLauncher {
             server.sendToAllUDP(createMobSync());
         }
 
-        boolean isNight = timeTimer > DAY_LENGTH_SECONDS * NIGHT_THRESHOLD;
-
-        overseerTelemetry.update(delta, day, isNight, aiSystem.getEntities().size(), combatPlayers, playerInventories);
+        float actualTickMs = (System.nanoTime() - tickStartNs) / 1_000_000.0f;
+        overseerTelemetry.update(delta, actualTickMs, day, isNight, aiSystem.getEntities().size(), combatPlayers, playerInventories);
 
         timeTimer += delta;
         syncTimer += delta;
@@ -881,31 +893,72 @@ public class ServerLauncher {
         return newChunk;
     }
 
-    private static void spawnInitialAggressiveMobs(CombatSystem combat) {
-        spawnAggressiveMob(combat, "wolf-1", AggressiveMobType.WOLF, 5, 5);
-        spawnAggressiveMob(combat, "wolf-2", AggressiveMobType.WOLF, 8, 7);
-        spawnAggressiveMob(combat, "bear-1", AggressiveMobType.BEAR, -8, 10);
-    }
-
-    private static void spawnAggressiveMob(
-        CombatSystem combat, String id, AggressiveMobType type, int nearTileX, int nearTileY
-    ) {
-        for (int radius = 0; radius <= 8; radius++) {
-            for (int y = nearTileY - radius; y <= nearTileY + radius; y++) {
-                for (int x = nearTileX - radius; x <= nearTileX + radius; x++) {
-                    if (Math.max(Math.abs(x - nearTileX), Math.abs(y - nearTileY)) != radius) continue;
-                    Chunk chunk = findChunk(x, y);
-                    if (chunk.isWalkable(Chunk.localCoordinate(x), Chunk.localCoordinate(y))) {
-                        AggressiveAiEntity mob = aiSystem.spawnAggressive(
-                            id, (x + 0.5f) * TILE_SIZE, (y + 0.5f) * TILE_SIZE, type
-                        );
-                        combat.register(mob);
-                        return;
-                    }
+    private static void updateMobSpawning(float delta, boolean isNight) {
+        // Despawn idle/wandering mobs far from all players
+        for (AiEntity entity : aiSystem.getEntities()) {
+            if (!entity.canAcquireTarget()) continue;
+            boolean nearAny = false;
+            for (PlayerPosition p : players.values()) {
+                float dx = entity.getPosition().x - (p.x + 16f);
+                float dy = entity.getPosition().y - (p.y + 16f);
+                if (dx * dx + dy * dy <= MOB_DESPAWN_RADIUS * MOB_DESPAWN_RADIUS) {
+                    nearAny = true;
+                    break;
                 }
             }
+            if (!nearAny) {
+                entity.setHealth(0f);
+            }
         }
-        throw new IllegalStateException("No walkable spawn tile near " + nearTileX + ", " + nearTileY);
+
+        OverseerDecision.SpawnDecisionData decision = overseerTelemetry.getSpawnDecision(isNight);
+        if (!decision.enabled || players.isEmpty()) return;
+
+        mobSpawnTimer += delta;
+        if (mobSpawnTimer < decision.interval_seconds) return;
+        mobSpawnTimer = 0f;
+
+        int remaining = decision.max_alive - aiSystem.getEntities().size();
+        int toSpawn = Math.min(decision.recommended_count, remaining);
+        if (toSpawn <= 0) return;
+
+        List<PlayerPosition> activePlayers = new ArrayList<>(players.values());
+        for (int i = 0; i < toSpawn; i++) {
+            PlayerPosition anchor = activePlayers.get((int) (Math.random() * activePlayers.size()));
+            AggressiveMobType type = Math.random() < (isNight ? 0.35 : 0.20)
+                ? AggressiveMobType.BEAR
+                : AggressiveMobType.WOLF;
+
+            for (int attempt = 0; attempt < 10; attempt++) {
+                double angle = Math.random() * Math.PI * 2.0;
+                double dist = MIN_SPAWN_RADIUS + Math.random() * (MAX_SPAWN_RADIUS - MIN_SPAWN_RADIUS);
+                float worldX = (float) (anchor.x + 16f + Math.cos(angle) * dist);
+                float worldY = (float) (anchor.y + 16f + Math.sin(angle) * dist);
+
+                int tileX = (int) Math.floor(worldX / TILE_SIZE);
+                int tileY = (int) Math.floor(worldY / TILE_SIZE);
+                Chunk chunk = findChunk(tileX, tileY);
+                if (!chunk.isWalkable(Chunk.localCoordinate(tileX), Chunk.localCoordinate(tileY))) continue;
+
+                boolean tooClose = false;
+                for (PlayerPosition other : activePlayers) {
+                    float dx = worldX - (other.x + 16f);
+                    float dy = worldY - (other.y + 16f);
+                    if (dx * dx + dy * dy < MIN_SPAWN_RADIUS * MIN_SPAWN_RADIUS) {
+                        tooClose = true;
+                        break;
+                    }
+                }
+                if (tooClose) continue;
+
+                String id = type.name().toLowerCase() + "-" + (nextMobSeq++);
+                AggressiveAiEntity mob = aiSystem.spawnAggressive(
+                    id, (tileX + 0.5f) * TILE_SIZE, (tileY + 0.5f) * TILE_SIZE, type
+                );
+                combatSystem.register(mob);
+                break;
+            }
+        }
     }
 
     private static MobSync createMobSync() {
