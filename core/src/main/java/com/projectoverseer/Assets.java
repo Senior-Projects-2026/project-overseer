@@ -8,6 +8,8 @@ public final class Assets {
 
     // --- Entities ---
     public static final String PLAYER_SPRITESHEET = "player.png";
+    public static final String WOLF_SPRITESHEET = "entities/wolf-sprites.png";
+    public static final String BEAR_SPRITESHEET = "entities/bear-sprites.png";
 
     // --- Items ---
     public static final String ITEM_AXE = "ui/items/axe.png";
@@ -34,7 +36,7 @@ public final class Assets {
     public static final String WORLD_ROCK_2 = "world/rock-2.png";
     public static final String WORLD_ROCK_3 = "world/rock-3.png";
     public static final String WORLD_BERRY_BUSH = "world/berry_bush.png";
-    public static final String WORLD_BUSH = "world/bush.png";    
+    public static final String WORLD_BUSH = "world/bush.png";
     public static final String WORLD_CAMPFIRE = "world/campfire.png";
 
     // --- Audio ---
