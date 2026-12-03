@@ -16,6 +16,7 @@ class TelemetryDataTest {
         data.world.day = 2;
         data.world.elapsed_seconds = 120.5f;
         data.world.phase = "night";
+        data.world.weather = "RAIN";
 
         data.players = new TelemetryData.PlayerTelemetry();
         data.players.alive = 3;
@@ -35,5 +36,6 @@ class TelemetryDataTest {
         assertTrue(json.contains("\"phase\":\"night\""), "World telemetry should contain phase");
         assertTrue(json.contains("\"average_health\":75.0"), "Player telemetry should contain average health");
         assertTrue(json.contains("\"deaths_last_5_minutes\":1"), "Player telemetry should contain recent deaths");
+        assertTrue(json.contains("\"weather\":\"RAIN\""));
     }
 }

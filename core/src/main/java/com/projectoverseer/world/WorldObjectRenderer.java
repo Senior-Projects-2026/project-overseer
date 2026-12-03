@@ -28,6 +28,7 @@ public final class WorldObjectRenderer implements Disposable {
     private final TextureRegion berryBush;
     private final TextureRegion depletedBush;
     private final Animation<TextureRegion> campfire;
+    private final TextureRegion campfireExtinguished;
     private float animationTime;
 
     private static final float TREE_SHAKE_DURATION = 0.18f;
@@ -47,6 +48,7 @@ public final class WorldObjectRenderer implements Disposable {
             berryBush = load(Assets.WORLD_BERRY_BUSH, 0, 0, 500, 500);
             depletedBush = load(Assets.WORLD_BUSH, 0, 0, 500, 500);
             campfire = loadAnimation(Assets.WORLD_CAMPFIRE, 256, 1024, 0.12f);
+            campfireExtinguished = loadCampfireExtinguished(Assets.WORLD_CAMPFIRE_EXTINGUISHED, 3);
         } catch (RuntimeException e) {
             dispose();
             throw e;
@@ -58,6 +60,15 @@ public final class WorldObjectRenderer implements Disposable {
         textures.add(texture);
         texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         return new TextureRegion(texture, x, y, width, height);
+    }
+
+    private TextureRegion loadCampfireExtinguished(String path, int frameIndex) {
+        Texture texture = new Texture(path);
+        textures.add(texture);
+        texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        int frameWidth = texture.getWidth() / 6;
+        int frameHeight = texture.getHeight();
+        return new TextureRegion(texture, frameIndex * frameWidth, 0, frameWidth, frameHeight);
     }
 
     private Animation<TextureRegion> loadAnimation(String path, int frameWidth, int frameHeight, float frameDuration) {
@@ -118,7 +129,7 @@ public final class WorldObjectRenderer implements Disposable {
                         resource.tileY()
                     )];
                     case BERRY_BUSH -> resource.count() > 0 ? berryBush : depletedBush;
-                    case CAMPFIRE -> campfire.getKeyFrame(animationTime);
+                    case CAMPFIRE -> resource.count() > 0 ? campfire.getKeyFrame(animationTime) : campfireExtinguished;
                 };
 
                 float drawX = placement.x();
