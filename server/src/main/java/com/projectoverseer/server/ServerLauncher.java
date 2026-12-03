@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import com.esotericsoftware.kryonet.Connection;
 import com.esotericsoftware.kryonet.Listener;
 import com.esotericsoftware.kryonet.Server;
+
 import com.projectoverseer.gameplay.Inventory;
 import com.projectoverseer.gameplay.ItemStack;
 import com.projectoverseer.server.ai.AggressiveAiEntity;
@@ -33,6 +34,8 @@ import com.projectoverseer.shared.Network;
 import com.projectoverseer.shared.Network.AttackAccepted;
 import com.projectoverseer.shared.Network.AttackRequest;
 import com.projectoverseer.shared.Network.BerryBushUpdated;
+import com.projectoverseer.shared.Network.CampfireHit;
+import com.projectoverseer.shared.Network.CampfireRemoved;
 import com.projectoverseer.shared.Network.CollectBerryBush;
 import com.projectoverseer.shared.Network.ConsumeItemRequest;
 import com.projectoverseer.shared.Network.CraftRequest;
@@ -47,6 +50,7 @@ import com.projectoverseer.shared.Network.PlayerHunger;
 import com.projectoverseer.shared.Network.PlayerLeft;
 import com.projectoverseer.shared.Network.PlayerPosition;
 import com.projectoverseer.shared.Network.PositionUpdate;
+import com.projectoverseer.shared.Network.PunchCampfire;
 import com.projectoverseer.shared.Network.PunchRock;
 import com.projectoverseer.shared.Network.PunchTree;
 import com.projectoverseer.shared.Network.RespawnRequest;
@@ -66,6 +70,13 @@ import com.projectoverseer.shared.world.ResourceGatheringRules;
 import com.projectoverseer.shared.world.ResourceType;
 import com.projectoverseer.shared.world.WorldResource;
 import com.projectoverseer.shared.world.generation.WorldGenerator;
+import com.projectoverseer.server.chat.ChatService;
+import com.projectoverseer.shared.chat.ChatMessage;
+import com.projectoverseer.shared.player.JoinRequest;
+import com.projectoverseer.shared.player.JoinRejected;
+import com.projectoverseer.shared.player.PlayerName;
+import com.projectoverseer.server.player.PlayerAdmission;
+
 
 /** Launches the server application. */
 public class ServerLauncher {
@@ -105,6 +116,7 @@ public class ServerLauncher {
     // Resource gathering constants (unified from shared)
     private static final int TREE_HITS_REQUIRED = ResourceGatheringRules.damageRequired(ResourceType.TREE);
     private static final int ROCK_HITS_REQUIRED = ResourceGatheringRules.damageRequired(ResourceType.ROCK);
+    private static final int CAMPFIRE_HITS_REQUIRED = ResourceGatheringRules.damageRequired(ResourceType.CAMPFIRE);
     private static final float TILE_SIZE = ResourceGatheringRules.TILE_SIZE;
     private static final float PUNCH_RANGE = ResourceGatheringRules.PUNCH_RANGE;
     private static final long PUNCH_COOLDOWN_NS =
@@ -138,6 +150,18 @@ public class ServerLauncher {
         Network.register(server);
         server.bind(tcpPort, udpPort);
 
+
+        PlayerAdmission playerAdmission = new PlayerAdmission();
+
+        ChatService chatService = new ChatService(message -> {
+            for (Connection recipient : server.getConnections()) {
+                if (playerAdmission.isRegistered(recipient.getID())) {
+                    recipient.sendTCP(message);
+                }
+            }
+        });
+
+
         players = new HashMap<>();
         playerInventories = new HashMap<>();
         AttackValidator attacks = new AttackValidator(CombatConfig.defaults());
@@ -160,27 +184,66 @@ public class ServerLauncher {
 
         List<BerryBushUpdated> depletedBerryBushes = new ArrayList<>();
 
+        Map<Long, Integer> campfireHits = new HashMap<>();
+        List<CampfireRemoved> destroyedCampfires = new ArrayList<>();
+
+
         server.addListener(new Listener() {
+
             @Override
             public void connected(Connection connection) {
+                System.out.println(
+                    "SERVER: Connection " + connection.getID()
+                        + " established. Waiting for player name."
+                );
+            }
+
+            @Override
+            public void received(Connection connection, Object object) {
                 executeOnGameThread(() -> {
-                    if (!gameStarted) {
-                        gameStarted = true;
-                        lastTime = System.nanoTime();
-                        System.out.println("SERVER: Game started!");
-                    }
 
-                    Welcome welcome = new Welcome();
-                    welcome.playerId = connection.getID();
-                    welcome.worldSeed = worldSeed;
-                    welcome.generatorVersion = WorldGenerator.VERSION;
-                    connection.sendTCP(welcome);
+                    if (object instanceof JoinRequest request) {
+                        int playerId = connection.getID();
 
-                    int playerId = connection.getID();
-                    CombatPlayer combatPlayer = new CombatPlayer(playerId);
-                    combatPlayers.put(playerId, combatPlayer);
-                    combat.register(combatPlayer);
-                    aiPlayers.put(playerId, new ServerPlayerTarget(combatPlayer, damagedPlayer -> {
+                        if (!connection.isConnected()) {
+                            return;
+                        }
+
+                        PlayerAdmission.Result result = playerAdmission.register(
+                            playerId,
+                            request.playerName
+                        );
+
+                        if (result.status() == PlayerAdmission.Status.INVALID_NAME) {
+                            connection.sendTCP(new JoinRejected(
+                                "Invalid player name. Use 1-16 letters, digits, _ or -."
+                            ));
+                            return;
+                        }
+
+                        if (result.status() != PlayerAdmission.Status.ACCEPTED) {
+                            return;
+                        }
+
+                        String playerName = result.playerName();
+
+                        if (!gameStarted) {
+                            gameStarted = true;
+                            lastTime = System.nanoTime();
+                            System.out.println("SERVER: Game started!");
+                        }
+
+                        Welcome welcome = new Welcome();
+                        welcome.playerId = playerId;
+                        welcome.worldSeed = worldSeed;
+                        welcome.generatorVersion = WorldGenerator.VERSION;
+                        connection.sendTCP(welcome);
+
+                        CombatPlayer combatPlayer = new CombatPlayer(playerId);
+                        combatPlayers.put(playerId, combatPlayer);
+                        combat.register(combatPlayer);
+
+                        aiPlayers.put(playerId, new ServerPlayerTarget(combatPlayer, damagedPlayer -> {
                         server.sendToTCP(damagedPlayer.playerId(), healthPacket(damagedPlayer));
                         if (!damagedPlayer.isAlive()) {
                             handlePlayerDeath(damagedPlayer.playerId(), server);
@@ -197,28 +260,49 @@ public class ServerLauncher {
                         connection.sendTCP(player);
                     }
 
-                    System.out.println("SERVER: Player " + connection.getID() + " connected.");
+                        System.out.println(
+                            "SERVER: Player " + playerName
+                                + " (" + playerId + ") connected."
+                        );
 
-                    for (TreeRemoved removed : destroyedTrees) {
-                        connection.sendTCP(removed);
+                        for (TreeRemoved removed : destroyedTrees) {
+                            connection.sendTCP(removed);
+                        }
+
+                        for (RockRemoved removed : destroyedRocks) {
+                            connection.sendTCP(removed);
+                        }
+
+                        for (BerryBushUpdated updated : depletedBerryBushes) {
+                            connection.sendTCP(updated);
+                        }
+
+                      for (CampfireRemoved removed : destroyedCampfires) {
+                            connection.sendTCP(removed);
+                        }
+
+                        return;
                     }
 
-                    for (RockRemoved removed : destroyedRocks) {
-                        connection.sendTCP(removed);
+                    if (!playerAdmission.isRegistered(connection.getID())) {
+                        return;
                     }
-
-                    for (BerryBushUpdated updated : depletedBerryBushes) {
-                        connection.sendTCP(updated);
-                    }
-                });
-            }
-
-            @Override
-            public void received(Connection connection, Object object) {
-                executeOnGameThread(() -> {
                     CombatPlayer combatPlayer = combatPlayers.get(connection.getID());
                     if (combatPlayer == null) return;
 
+                    if (object instanceof ChatMessage message) {
+                        int playerId = connection.getID();
+                        String playerName = playerAdmission.getName(playerId);
+
+                        chatService.handleMessage(
+                            playerId,
+                            playerName,
+                            message,
+                            System.nanoTime()
+                        );
+
+                        return;
+                    }
                     if (object instanceof RespawnRequest) {
                         if (combatPlayer.isAlive()) return;
 
@@ -592,6 +676,99 @@ public class ServerLauncher {
 
                         System.out.println("SERVER: Successfully collected "
                             + berryCount + " berry");
+                    }else if (object instanceof PunchCampfire punch) {
+                        int playerId = connection.getID();
+
+                        PlayerPosition playerPosition = players.get(playerId);
+                        if (playerPosition == null) return;
+
+                        Chunk chunk = findChunk(punch.tileX, punch.tileY);
+                        if (chunk == null) return;
+
+                        int localX = Chunk.localCoordinate(punch.tileX);
+                        int localY = Chunk.localCoordinate(punch.tileY);
+
+                        WorldResource resource = chunk.getResource(localX, localY);
+
+                        if (resource == null || resource.type() != ResourceType.CAMPFIRE) {
+                            return;
+                        }
+
+                        float campfireX = (punch.tileX + 0.5f) * TILE_SIZE;
+                        float campfireY = (punch.tileY + 0.5f) * TILE_SIZE;
+
+                        float dx = playerPosition.x + 16f - campfireX;
+                        float dy = playerPosition.y + 16f - campfireY;
+
+                        if (dx * dx + dy * dy > PUNCH_RANGE * PUNCH_RANGE) {
+                            return;
+                        }
+
+                        long now = System.nanoTime();
+                        Long lastPunch = lastPunchTime.get(playerId);
+
+                        if (lastPunch != null && now - lastPunch < PUNCH_COOLDOWN_NS) {
+                            return;
+                        }
+
+                        Inventory inventory = playerInventories.get(playerId);
+
+                        if (inventory == null || !inventory.hasRoomFor("campfire")) {
+                            return;
+                        }
+
+                        int damage = ResourceGatheringRules.hitDamage(
+                            ResourceType.CAMPFIRE,
+                            inventory,
+                            punch.selectedSlot
+                        );
+
+                        if (damage <= 0) return;
+
+                        lastPunchTime.put(playerId, now);
+
+                        long campfireId =
+                            ((long) punch.tileX << 32) | (punch.tileY & 0xFFFFFFFFL);
+
+                        int hits = campfireHits.getOrDefault(campfireId, 0) + damage;
+
+                        server.sendToAllTCP(new CampfireHit(
+                            punch.tileX,
+                            punch.tileY,
+                            hits
+                        ));
+
+                        if (hits < CAMPFIRE_HITS_REQUIRED) {
+                            campfireHits.put(campfireId, hits);
+
+                            System.out.println(
+                                "SERVER: Campfire hit " + hits + "/" + CAMPFIRE_HITS_REQUIRED
+                            );
+                            return;
+                        }
+
+                        if (inventory.addItem("campfire", 1) != 0) {
+                            return;
+                        }
+
+                        campfireHits.remove(campfireId);
+                        chunk.removeResource(localX, localY);
+
+                        sendInventorySync(connection, inventory);
+
+                        CampfireRemoved removed = new CampfireRemoved(
+                            punch.tileX,
+                            punch.tileY
+                        );
+
+                        destroyedCampfires.add(removed);
+                        server.sendToAllTCP(removed);
+
+                        System.out.println(
+                            "SERVER: Player " + playerId
+                                + " destroyed campfire at "
+                                + punch.tileX + ", " + punch.tileY
+                        );
                     } else if (object instanceof CraftRequest request) {
                         int playerId = connection.getID();
                         Inventory inventory = playerInventories.get(playerId);
@@ -646,20 +823,24 @@ public class ServerLauncher {
             @Override
             public void disconnected(Connection connection) {
                 executeOnGameThread(() -> {
-                    CombatPlayer removed = combatPlayers.remove(connection.getID());
-                    survivalPlayers.remove(connection.getID());
-
+                    int playerId = connection.getID();
+                    boolean joined = playerAdmission.removePlayer(playerId);
+                    CombatPlayer removed = combatPlayers.remove(playerId);
+                    survivalPlayers.remove(playerId);
                     if (removed != null) combat.remove(removed.combatId());
-                    players.remove(connection.getID());
+                    players.remove(playerId);
+                    if (joined) {
+                        PlayerLeft left = new PlayerLeft(playerId);
                     ServerPlayerTarget aiPlayer = aiPlayers.remove(connection.getID());
                     if (aiPlayer != null) aiPlayer.disconnect();
 
-                    PlayerLeft left = new PlayerLeft(connection.getID());
-                    for (Connection recipient : server.getConnections()) {
-                        recipient.sendTCP(left);
+                        for (Connection recipient : server.getConnections()) {
+                            if (playerAdmission.isRegistered(recipient.getID())) {
+                                recipient.sendTCP(left);
+                            }
+                        }
                     }
-
-                    if (server.getConnections().isEmpty()) {
+                    if (playerAdmission.isEmpty() && gameStarted) {
                         gameStarted = false;
                         timeTimer = 0;
                         syncTimer = 0;
@@ -668,14 +849,14 @@ public class ServerLauncher {
                         day = 1;
                         System.out.println("SERVER: All players disconnected. Game stopped.");
                     }
-
-                    lastPunchTime.remove(connection.getID());
-                    attacks.removePlayer(connection.getID());
-                    playerInventories.remove(connection.getID());
-
-                    System.out.println("SERVER: Player " + connection.getID() + " disconnected.");
+                    lastPunchTime.remove(playerId);
+                    attacks.removePlayer(playerId);
+                    playerInventories.remove(playerId);
+                    chatService.removePlayer(playerId);
+                    System.out.println("SERVER: Player " + playerId + " disconnected.");
                 });
             }
+
         });
 
         server.start();

@@ -18,9 +18,13 @@ import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.Timer;
 import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.badlogic.gdx.InputAdapter;
+import com.badlogic.gdx.InputMultiplexer;
+
 import com.esotericsoftware.kryonet.Client;
 import com.esotericsoftware.kryonet.Connection;
 import com.esotericsoftware.kryonet.Listener;
+
 import com.projectoverseer.config.ClientConfig;
 import com.projectoverseer.entities.Player;
 import com.projectoverseer.environment.DayNightRenderer;
@@ -30,6 +34,8 @@ import com.projectoverseer.shared.Network;
 import com.projectoverseer.shared.Network.AttackAccepted;
 import com.projectoverseer.shared.Network.AttackRequest;
 import com.projectoverseer.shared.Network.BerryBushUpdated;
+import com.projectoverseer.shared.Network.CampfireHit;
+import com.projectoverseer.shared.Network.CampfireRemoved;
 import com.projectoverseer.shared.Network.CollectBerryBush;
 import com.projectoverseer.shared.Network.ConsumeItemRequest;
 import com.projectoverseer.shared.Network.CraftRequest;
@@ -44,6 +50,7 @@ import com.projectoverseer.shared.Network.PlayerHunger;
 import com.projectoverseer.shared.Network.PlayerLeft;
 import com.projectoverseer.shared.Network.PlayerPosition;
 import com.projectoverseer.shared.Network.PositionUpdate;
+import com.projectoverseer.shared.Network.PunchCampfire;
 import com.projectoverseer.shared.Network.PunchRock;
 import com.projectoverseer.shared.Network.PunchTree;
 import com.projectoverseer.shared.Network.RespawnRequest;
@@ -66,6 +73,11 @@ import com.projectoverseer.ui.RespawnScreen;
 import com.projectoverseer.world.TileRenderer;
 import com.projectoverseer.world.MobRenderer;
 import com.projectoverseer.world.WorldObjectRenderer;
+import com.projectoverseer.shared.chat.ChatMessage;
+import com.projectoverseer.ui.ChatUI;
+import com.projectoverseer.shared.player.JoinRequest;
+import com.projectoverseer.shared.player.JoinRejected;
+import com.projectoverseer.shared.player.PlayerName;
 
 
 /** {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms. */
@@ -108,6 +120,8 @@ public class Main extends ApplicationAdapter {
 
     private GameHUD hud;
     private CraftingMenu craftingMenu;
+    private ChatUI chatUI;
+    private InputMultiplexer gameplayInput;
 
     private volatile boolean isConnected;
     private volatile int playerId = -1;
@@ -146,6 +160,34 @@ public class Main extends ApplicationAdapter {
                 }
             }
         );
+        chatUI = new ChatUI(
+            hud.getStage(),
+            text -> {
+                if (isConnected && gameState == GameState.PLAYING) {
+                    client.sendTCP(new ChatMessage(text));
+                }
+            }
+        );
+
+        gameplayInput = new InputMultiplexer(
+            new InputAdapter() {
+                @Override
+                public boolean keyTyped(char character) {
+                    if (character == '/'
+                        && gameState == GameState.PLAYING
+                        && !craftingMenu.isOpen()
+                        && !chatUI.isTyping()) {
+
+                        chatUI.open();
+                        return true;
+                    }
+
+                    return false;
+                }
+            },
+            hud.getStage()
+        );
+
 
         menu = new MainMenu(this::connectToServer);
         menu.show("Choose Play to connect to the server.");
@@ -273,6 +315,22 @@ public class Main extends ApplicationAdapter {
                         );
                     });
                 }
+                else if (object instanceof CampfireHit hit) {
+                    Gdx.app.postRunnable(() -> {
+                        worldObjectRenderer.triggerResourceShake(
+                            hit.tileX,
+                            hit.tileY
+                        );
+                    });
+                }
+                else if (object instanceof CampfireRemoved removed) {
+                    Gdx.app.postRunnable(() -> {
+                        removeCampfireFromWorld(
+                            removed.tileX,
+                            removed.tileY
+                        );
+                    });
+                }
                 else if (object instanceof PlayerHealth health) {
                     Gdx.app.postRunnable(() -> {
                         if (health.playerId != playerId || !isConnected) return;
@@ -285,13 +343,14 @@ public class Main extends ApplicationAdapter {
                             player.setRemoteState(health.x, health.y, player.getDirection(), false);
                             gameState = GameState.DEAD;
                             craftingMenu.hide();
+                            chatUI.close();
                             respawnScreen.show();
                             Gdx.app.log("Combat", "Player died. Waiting for respawn.");
                         } else if (health.health > 0 && gameState == GameState.DEAD) {
                             player.setRemoteState(health.x, health.y, player.getDirection(), false);
                             gameState = GameState.PLAYING;
                             respawnScreen.hide();
-                            Gdx.input.setInputProcessor(hud.getStage());
+                            Gdx.input.setInputProcessor(gameplayInput);
                             Gdx.app.log("Combat", "Player respawned.");
                         }
                     });
@@ -370,9 +429,34 @@ public class Main extends ApplicationAdapter {
                         );
                     }
                 }
+                else if (object instanceof ChatMessage message) {
+                    String senderName = message.playerName;
+                    String text = message.text;
 
+                    Gdx.app.postRunnable(() -> {
+                        if (!connection.isConnected() || !isConnected) {
+                            return;
+                        }
 
+                        chatUI.addMessage(senderName, text);
+                    });
+                }
+                else if (object instanceof JoinRejected rejected) {
+                    String reason = rejected.reason;
 
+                    Gdx.app.postRunnable(() -> {
+                        if (gameState != GameState.CONNECTING) {
+                            return;
+                        }
+
+                        connectionError = reason == null || reason.isBlank()
+                            ? "Player name was rejected."
+                            : reason;
+
+                        client.close();
+                        showMenu(connectionError);
+                    });
+                }
             }
 
             @Override
@@ -405,6 +489,12 @@ public class Main extends ApplicationAdapter {
         if (gameState == GameState.CONNECTING || isConnected) {
             return;
         }
+        String selectedName = menu.getPlayerName();
+
+        if (!PlayerName.isValid(selectedName)) {
+            menu.show("Please enter a valid player name.");
+            return;
+        }
         destroyedResources.clear();
         depletedBerryBushes.clear();
         mobs.clear();
@@ -434,7 +524,7 @@ public class Main extends ApplicationAdapter {
         new Thread(() -> {
             try {
                 client.connect(connectTimeoutMs, host, tcpPort, udpPort);
-
+                client.sendTCP(new JoinRequest(selectedName));
                 Ping myPing = new Ping();
                 myPing.message = "Hello Server, I am a new client!";
                 client.sendTCP(myPing);
@@ -449,9 +539,17 @@ public class Main extends ApplicationAdapter {
     }
 
     private void showMenu(String status) {
-        if (craftingMenu != null) {
+        if (welcomeTimeout != null) {
             welcomeTimeout.cancel();
+        }
+
+        if (craftingMenu != null) {
             craftingMenu.hide();
+        }
+
+        if (chatUI != null) {
+            chatUI.close();
+            chatUI.clearHistory();
         }
         isConnected = false;
         gameState = GameState.MENU;
@@ -484,7 +582,7 @@ public class Main extends ApplicationAdapter {
         positionUpdateTimer = 0f;
         menu.hide();
         gameState = GameState.PLAYING;
-        Gdx.input.setInputProcessor(hud.getStage());
+        Gdx.input.setInputProcessor(gameplayInput);
         System.out.println("CLIENT: World seed " + welcome.worldSeed + ", generator version "
             + welcome.generatorVersion + ", chunks " + chunks.size());
     }
@@ -496,7 +594,8 @@ public class Main extends ApplicationAdapter {
             || player.getStats().getHealth() == 0
             || !isConnected
             || craftingMenu.isOpen()
-            || !Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
+            || !Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)
+            || chatUI.isTyping()) {
             return;
         }
 
@@ -569,6 +668,12 @@ public class Main extends ApplicationAdapter {
                 resource.tileX(),
                 resource.tileY()
             ));
+        } else if (resource.type() == ResourceType.CAMPFIRE) {
+            client.sendTCP(new PunchCampfire(
+                resource.tileX(),
+                resource.tileY(),
+                player.getInventory().getSelectedSlot()
+            ));
         }
     }
 
@@ -577,7 +682,8 @@ public class Main extends ApplicationAdapter {
             || player.getStats().getHealth() == 0
             || !isConnected
             || craftingMenu.isOpen()
-            || !Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
+            || !Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)
+            || chatUI.isTyping()) {
             return;
         }
 
@@ -599,7 +705,10 @@ public class Main extends ApplicationAdapter {
             return;
         }
 
-        if (Gdx.input.isKeyJustPressed(Input.Keys.C)) {
+        if (gameState == GameState.PLAYING
+            && !chatUI.isTyping()
+            && Gdx.input.isKeyJustPressed(Input.Keys.C)) {
+
             craftingMenu.toggle();
         }
 
@@ -607,8 +716,9 @@ public class Main extends ApplicationAdapter {
             respawnScreen.render(Gdx.graphics.getDeltaTime());
             return;
         }
-
-        player.update(chunks);
+        boolean allowGameplayInput =
+            !chatUI.isTyping() && !craftingMenu.isOpen();
+        player.update(chunks, allowGameplayInput);
         updateLoadedChunks();
 
         if (isConnected) {
@@ -679,7 +789,10 @@ public class Main extends ApplicationAdapter {
         mobRenderer.render(batch, mobs.values());
         batch.end();
 
-        hud.render(Gdx.graphics.getDeltaTime());
+        hud.render(
+            Gdx.graphics.getDeltaTime(),
+            allowGameplayInput
+        );
 
         dayNightRenderer.render(camera, batch, currentDay, isNight);
     }
@@ -766,6 +879,31 @@ private void removeTreeFromWorld(int tileX, int tileY) {
         }
     }
 
+    private void removeCampfireFromWorld(int tileX, int tileY) {
+        destroyedResources.add(resourceKey(tileX, tileY));
+
+        int chunkX = Chunk.chunkCoordinate(tileX);
+        int chunkY = Chunk.chunkCoordinate(tileY);
+
+        for (Chunk chunk : chunks) {
+            if (chunk.getChunkX() != chunkX
+                || chunk.getChunkY() != chunkY) {
+                continue;
+            }
+
+            int localX = Chunk.localCoordinate(tileX);
+            int localY = Chunk.localCoordinate(tileY);
+
+            WorldResource resource = chunk.getResource(localX, localY);
+
+            if (resource != null
+                && resource.type() == ResourceType.CAMPFIRE) {
+                chunk.removeResource(localX, localY);
+            }
+            return;
+        }
+    }
+
     @Override
     public void dispose() {
         if (welcomeTimeout != null) welcomeTimeout.cancel();
@@ -781,6 +919,7 @@ private void removeTreeFromWorld(int tileX, int tileY) {
         if (mobRenderer != null) mobRenderer.dispose();
         if (dayNightRenderer != null) dayNightRenderer.dispose();
         if (craftingMenu != null) craftingMenu.dispose();
+        if (chatUI != null) chatUI.dispose();
         if (hud != null) hud.dispose();
         if (respawnScreen != null) respawnScreen.dispose();
     }

@@ -4,7 +4,8 @@ package com.projectoverseer.shared.world;
 public enum ResourceType {
     TREE,
     ROCK,
-    BERRY_BUSH;
+    BERRY_BUSH,
+    CAMPFIRE;
 
     /** Both current resource types occupy and block their tile. */
     public boolean blocksMovement() {

@@ -15,7 +15,7 @@ import com.projectoverseer.shared.world.WorldResource;
  * world state; regenerating a chunk restores its baseline, not its modified state.
  */
 public final class WorldGenerator {
-    public static final int VERSION = 3;
+    public static final int VERSION = 4; 
     private static final double TERRAIN_SCALE = 48.0;
     private static final double WATER_LEVEL = -0.10;
     private static final long TREE_SALT = 0x32a5b7c9d1e3f607L;
@@ -23,6 +23,9 @@ public final class WorldGenerator {
     private static final long SPACING_SALT = 0x483ac91ef207b65dL;
     private static final long BERRY_SALT = 0x5a7c9e1b3d4f6082L;
     private static final long BERRY_COUNT_SALT = 0x6b8d0f2a4c5e7193L;
+
+    private static final int CAMPFIRE_X = 7;
+    private static final int CAMPFIRE_Y = 6;
 
     private final long seed;
     private final PerlinNoise terrain;
@@ -88,6 +91,11 @@ public final class WorldGenerator {
 
     /** Baseline resource at a global tile, or null. Resources never occupy water. */
     public WorldResource resourceAt(int tileX, int tileY) {
+        if (tileX == CAMPFIRE_X && tileY == CAMPFIRE_Y) {
+            // generates a campfire next to original spawn point
+            return new WorldResource(ResourceType.CAMPFIRE, tileX, tileY, 1);
+        }
+
         ResourceType type = resourceTypeAt(tileX, tileY, terrainAt(tileX, tileY));
 
         if (type == null) return null;

@@ -1,11 +1,12 @@
 package com.projectoverseer.gameplay;
 
-import com.projectoverseer.shared.crafting.CraftingRecipe;
 import java.util.Objects;
+
+import com.projectoverseer.shared.crafting.CraftingRecipe;
 
 public final class Inventory {
 
-    public static final int SLOT_COUNT = 9;
+    public static final int SLOT_COUNT = 9; // FIXME hardcoded values... naughty naughty
 
     private final ItemStack[] slots = new ItemStack[SLOT_COUNT];
 
@@ -175,15 +176,13 @@ public final class Inventory {
             candidate.setSlot(i, slots[i]);
         }
 
-        candidate.removeItem(
-            "wood",
-            recipe.getWoodCost()
-        );
+        if (recipe.getWoodCost() > 0) {
+            candidate.removeItem("wood", recipe.getWoodCost());
+        }
 
-        candidate.removeItem(
-            "stone",
-            recipe.getStoneCost()
-        );
+        if (recipe.getStoneCost() > 0) {
+            candidate.removeItem("stone", recipe.getStoneCost());
+        }
 
         int remaining = candidate.addItem(
             recipe.getItemId(),
