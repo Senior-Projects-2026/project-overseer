@@ -10,18 +10,37 @@ import com.projectoverseer.Assets;
 import com.projectoverseer.shared.Network.MobSnapshot;
 
 import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
- * Renders wolf and bear animation frames from their 32px sprite sheets.
+ * Renders wolf and bear animation frames from their 32px sprite sheets,
+ * selecting directional rows and horizontal flipping from movement deltas.
  */
 public final class MobRenderer implements Disposable {
     public static final float SIZE = 32f;
     private static final int FRAME_SIZE = 32;
+    private static final float MOVE_EPSILON = 0.05f;
+
+    public enum Facing {
+        DOWN,
+        UP,
+        LEFT,
+        RIGHT
+    }
+
+    private static final class TrackedMob {
+        float lastX;
+        float lastY;
+        Facing facing = Facing.DOWN;
+        boolean initialized;
+    }
 
     private final Texture wolf;
     private final TextureRegion[][] wolfFrames;
     private final Texture bear;
     private final TextureRegion[][] bearFrames;
+    private final Map<String, TrackedMob> trackedMobs = new HashMap<>();
 
     public MobRenderer() {
         wolf = loadCleanSpriteSheet(Assets.WOLF_SPRITESHEET);
@@ -31,10 +50,6 @@ public final class MobRenderer implements Disposable {
         bearFrames = TextureRegion.split(bear, FRAME_SIZE, FRAME_SIZE);
     }
 
-    /**
-     * Loads a sprite sheet and strips any residual white/light-gray anti-aliased
-     * background halo outside the dark pixel-art outline via per-tile flood fill.
-     */
     private static Texture loadCleanSpriteSheet(String internalPath) {
         Pixmap raw = new Pixmap(Gdx.files.internal(internalPath));
         Pixmap clean = new Pixmap(raw.getWidth(), raw.getHeight(), Pixmap.Format.RGBA8888);
@@ -114,7 +129,6 @@ public final class MobRenderer implements Disposable {
         int g = (rgba >>> 16) & 0xFF;
         int b = (rgba >>> 8) & 0xFF;
 
-        // Strip bright neutral/white halo pixels while stopping at the dark sprite outline
         int max = Math.max(r, Math.max(g, b));
         int min = Math.min(r, Math.min(g, b));
         boolean isLightNeutral = min >= 145 && (max - min) <= 35;
@@ -132,33 +146,86 @@ public final class MobRenderer implements Disposable {
 
     public void renderOne(SpriteBatch batch, MobSnapshot mob) {
         if (mob == null) return;
-        TextureRegion region = switch (mob.type == null ? "" : mob.type) {
-            case "WOLF" -> frameFor(wolfFrames, mob.state);
-            case "BEAR" -> frameFor(bearFrames, mob.state);
+        TextureRegion[][] frames = switch (mob.type == null ? "" : mob.type) {
+            case "WOLF" -> wolfFrames;
+            case "BEAR" -> bearFrames;
             default -> null;
         };
-        if (region != null) {
-            batch.draw(region, mob.x - SIZE / 2f, mob.y - SIZE / 2f, SIZE, SIZE);
+        if (frames == null) return;
+
+        Facing facing = resolveFacing(mob);
+        TextureRegion region = frameFor(frames, mob.state, facing);
+        if (region == null) return;
+
+        float drawX = mob.x - SIZE / 2f;
+        float drawY = mob.y - SIZE / 2f;
+
+        if (facing == Facing.LEFT) {
+            // Draw mirrored horizontally so east-facing side sprites face west
+            batch.draw(region, drawX + SIZE, drawY, -SIZE, SIZE);
+        } else {
+            batch.draw(region, drawX, drawY, SIZE, SIZE);
         }
     }
 
-    private TextureRegion frameFor(TextureRegion[][] frames, String rawState) {
+    private Facing resolveFacing(MobSnapshot mob) {
+        if (mob.id == null) {
+            return Facing.DOWN;
+        }
+        TrackedMob tracked = trackedMobs.computeIfAbsent(mob.id, k -> new TrackedMob());
+        if (!tracked.initialized) {
+            tracked.lastX = mob.x;
+            tracked.lastY = mob.y;
+            tracked.initialized = true;
+            return tracked.facing;
+        }
+
+        float dx = mob.x - tracked.lastX;
+        float dy = mob.y - tracked.lastY;
+        if (Math.abs(dx) > MOVE_EPSILON || Math.abs(dy) > MOVE_EPSILON) {
+            tracked.facing = facingFromDelta(dx, dy, tracked.facing);
+            tracked.lastX = mob.x;
+            tracked.lastY = mob.y;
+        }
+        return tracked.facing;
+    }
+
+    static Facing facingFromDelta(float dx, float dy, Facing fallback) {
+        if (Math.abs(dx) <= MOVE_EPSILON && Math.abs(dy) <= MOVE_EPSILON) {
+            return fallback == null ? Facing.DOWN : fallback;
+        }
+        if (Math.abs(dx) >= Math.abs(dy)) {
+            return dx < 0f ? Facing.LEFT : Facing.RIGHT;
+        }
+        return dy > 0f ? Facing.UP : Facing.DOWN;
+    }
+
+    private TextureRegion frameFor(TextureRegion[][] frames, String rawState, Facing facing) {
         if (frames.length == 0 || frames[0].length == 0) {
             return null;
         }
-        int row = clampedRow(rowForState(rawState), frames.length);
+        int row = clampedRow(rowForStateAndFacing(rawState, facing), frames.length);
         int frame = (int) (System.currentTimeMillis() / 120L % frames[row].length);
         return frames[row][frame];
     }
 
-    static int rowForState(String rawState) {
+    static int rowForStateAndFacing(String rawState, Facing facing) {
         String state = rawState == null ? "IDLE" : rawState;
+        Facing dir = facing == null ? Facing.DOWN : facing;
         return switch (state) {
             case "ATTACK" -> 12;
             case "HURT" -> 14;
             case "DEAD" -> 15;
-            case "CHASE", "WANDER", "RETURN", "FLEE" -> 2;
-            default -> 0;
+            case "CHASE", "WANDER", "RETURN", "FLEE" -> switch (dir) {
+                case UP -> 7;
+                case DOWN -> 1;
+                case LEFT, RIGHT -> 2;
+            };
+            default -> switch (dir) {
+                case UP -> 7;
+                case LEFT, RIGHT -> 2;
+                case DOWN -> 0;
+            };
         };
     }
 
@@ -171,5 +238,6 @@ public final class MobRenderer implements Disposable {
     public void dispose() {
         wolf.dispose();
         bear.dispose();
+        trackedMobs.clear();
     }
 }
