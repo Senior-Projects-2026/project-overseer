@@ -27,6 +27,9 @@ public class AiSystem {
         entities.add(entity);
         return entity;
     }
+    public void addEntity(AiEntity entity) {
+        entities.add(entity);
+    }
 
     public void update(float dt, Collection<? extends Targetable> players) {
         scanTimer -= dt;
