@@ -36,6 +36,7 @@ import com.projectoverseer.shared.Network.AttackRequest;
 import com.projectoverseer.shared.Network.BerryBushUpdated;
 import com.projectoverseer.shared.Network.CampfireHit;
 import com.projectoverseer.shared.Network.CampfireRemoved;
+import com.projectoverseer.shared.Network.CampfireUpdated;
 import com.projectoverseer.shared.Network.CollectBerryBush;
 import com.projectoverseer.shared.Network.ConsumeItemRequest;
 import com.projectoverseer.shared.Network.CraftRequest;
@@ -59,9 +60,8 @@ import com.projectoverseer.shared.Network.RockRemoved;
 import com.projectoverseer.shared.Network.TimeSync;
 import com.projectoverseer.shared.Network.TreeHit;
 import com.projectoverseer.shared.Network.TreeRemoved;
-import com.projectoverseer.shared.Network.Welcome;
-import com.projectoverseer.shared.Network.CampfireUpdated;
 import com.projectoverseer.shared.Network.WeatherSync;
+import com.projectoverseer.shared.Network.Welcome;
 import com.projectoverseer.shared.combat.CombatConfig;
 import com.projectoverseer.shared.combat.CombatRules;
 import com.projectoverseer.shared.crafting.CraftingRecipe;
@@ -77,6 +77,7 @@ import com.projectoverseer.shared.chat.ChatMessage;
 import com.projectoverseer.shared.player.JoinRequest;
 import com.projectoverseer.shared.player.JoinRejected;
 import com.projectoverseer.server.player.PlayerAdmission;
+import com.projectoverseer.server.weather.WeatherSystem;
 
 
 /** Launches the server application. */
@@ -136,8 +137,8 @@ public class ServerLauncher {
     private static final float MIN_SPAWN_RADIUS = ServerConfig.getFloat("ai.spawn.min.radius", 380f);
     private static final float MAX_SPAWN_RADIUS = ServerConfig.getFloat("ai.spawn.max.radius", 750f);
     private static final float MOB_DESPAWN_RADIUS = ServerConfig.getFloat("ai.despawn.radius", 1100f);
-    private static List<Network.CampfireUpdated> extinguishedCampfires;
-    private static com.projectoverseer.server.weather.WeatherSystem weatherSystem;
+    private static List<CampfireUpdated> extinguishedCampfires;
+    private static WeatherSystem weatherSystem;
 
 
     public static void main(String[] args) throws IOException {
@@ -190,7 +191,7 @@ public class ServerLauncher {
 
         Map<Long, Integer> campfireHits = new HashMap<>();
         List<CampfireRemoved> destroyedCampfires = new ArrayList<>();
-weatherSystem = new com.projectoverseer.server.weather.WeatherSystem();
+        weatherSystem = new WeatherSystem();
         extinguishedCampfires = new ArrayList<>();
 
         server.addListener(new Listener() {
@@ -249,21 +250,21 @@ weatherSystem = new com.projectoverseer.server.weather.WeatherSystem();
                         combat.register(combatPlayer);
 
                         aiPlayers.put(playerId, new ServerPlayerTarget(combatPlayer, damagedPlayer -> {
-                        server.sendToTCP(damagedPlayer.playerId(), healthPacket(damagedPlayer));
-                        if (!damagedPlayer.isAlive()) {
-                            handlePlayerDeath(damagedPlayer.playerId(), server);
+                            server.sendToTCP(damagedPlayer.playerId(), healthPacket(damagedPlayer));
+                            if (!damagedPlayer.isAlive()) {
+                                handlePlayerDeath(damagedPlayer.playerId(), server);
+                            }
+                        }));
+                        survivalPlayers.put(playerId, new SurvivalPlayer());
+
+                        connection.sendTCP(healthPacket(combatPlayer));
+                        connection.sendTCP(createMobSync());
+                        playerInventories.put(playerId, new Inventory());
+
+                        sendInventorySync(connection, playerInventories.get(playerId));
+                        for (PlayerPosition player : players.values()) {
+                            connection.sendTCP(player);
                         }
-                    }));
-                    survivalPlayers.put(playerId, new SurvivalPlayer());
-
-                    connection.sendTCP(healthPacket(combatPlayer));
-                    connection.sendTCP(createMobSync());
-                    playerInventories.put(playerId, new Inventory());
-
-                    sendInventorySync(connection, playerInventories.get(playerId));
-                    for (PlayerPosition player : players.values()) {
-                        connection.sendTCP(player);
-                    }
 
                         System.out.println(
                             "SERVER: Player " + playerName
@@ -282,7 +283,7 @@ weatherSystem = new com.projectoverseer.server.weather.WeatherSystem();
                             connection.sendTCP(updated);
                         }
 
-                      for (CampfireRemoved removed : destroyedCampfires) {
+                        for (CampfireRemoved removed : destroyedCampfires) {
                             connection.sendTCP(removed);
                         }
 
@@ -687,7 +688,7 @@ weatherSystem = new com.projectoverseer.server.weather.WeatherSystem();
 
                         System.out.println("SERVER: Successfully collected "
                             + berryCount + " berry");
-                    }else if (object instanceof PunchCampfire punch) {
+                    } else if (object instanceof PunchCampfire punch) {
                         int playerId = connection.getID();
 
                         PlayerPosition playerPosition = players.get(playerId);
@@ -845,8 +846,8 @@ weatherSystem = new com.projectoverseer.server.weather.WeatherSystem();
                     players.remove(playerId);
                     if (joined) {
                         PlayerLeft left = new PlayerLeft(playerId);
-                    ServerPlayerTarget aiPlayer = aiPlayers.remove(connection.getID());
-                    if (aiPlayer != null) aiPlayer.disconnect();
+                        ServerPlayerTarget aiPlayer = aiPlayers.remove(connection.getID());
+                        if (aiPlayer != null) aiPlayer.disconnect();
 
                         for (Connection recipient : server.getConnections()) {
                             if (playerAdmission.isRegistered(recipient.getID())) {
@@ -1025,7 +1026,6 @@ weatherSystem = new com.projectoverseer.server.weather.WeatherSystem();
 
         boolean isNight = timeTimer > DAY_LENGTH_SECONDS * NIGHT_THRESHOLD;
 
-        handleDeadPlayers(survival.update(delta, survivalPlayers, combatPlayers), server);
         weatherSystem.update(delta, worldChunks, server::sendToAllTCP, extinguishedCampfires);
 
         handleDeadPlayers(survival.update(delta, survivalPlayers, combatPlayers, weatherSystem.current()), server);

@@ -4,7 +4,6 @@ import com.google.gson.Gson;
 import com.projectoverseer.gameplay.Inventory;
 import com.projectoverseer.server.combat.CombatPlayer;
 import com.projectoverseer.server.config.ServerConfig;
-import com.projectoverseer.shared.world.WeatherType;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -72,7 +71,7 @@ public class TelemetryCollector {
         Map<Integer, CombatPlayer> players,
         Map<Integer, Inventory> inventories
     ) {
-        update(delta, 5.0f, currentDay, isNight, enemiesCount, players, inventories);
+        update(delta, 5.0f, currentDay, isNight, enemiesCount, players, inventories, "CLEAR");
     }
 
     public void update(
@@ -83,7 +82,20 @@ public class TelemetryCollector {
         int enemiesCount,
         Map<Integer, CombatPlayer> players,
         Map<Integer, Inventory> inventories
-    , String weather) {
+    ) {
+        update(delta, actualTickMs, currentDay, isNight, enemiesCount, players, inventories, "CLEAR");
+    }
+
+    public void update(
+        float delta,
+        float actualTickMs,
+        int currentDay,
+        boolean isNight,
+        int enemiesCount,
+        Map<Integer, CombatPlayer> players,
+        Map<Integer, Inventory> inventories,
+        String weather
+    ) {
         timer += delta;
         if (timer < COLLECTION_INTERVAL) return;
 
@@ -100,7 +112,6 @@ public class TelemetryCollector {
         data.world.day = currentDay;
         data.world.elapsed_seconds = currentTick * COLLECTION_INTERVAL;
         data.world.phase = isNight ? "night" : "day";
-            data.world.weather = weather;
 
         data.players = new TelemetryData.PlayerTelemetry();
         float totalHealth = 0;
