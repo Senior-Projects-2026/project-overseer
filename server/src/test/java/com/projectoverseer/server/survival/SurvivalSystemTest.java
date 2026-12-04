@@ -8,6 +8,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.projectoverseer.shared.world.WeatherType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -39,7 +41,7 @@ class SurvivalSystemTest {
     void shouldDepleteHungerWithoutDamagingHealth() {
         float initialHealth = combatPlayer.health();
 
-        survivalSystem.update(10f, survivalPlayers, combatPlayers);
+        survivalSystem.update(10f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         assertEquals(
             SurvivalRules.PLAYER_MAX_HUNGER - 1f,
@@ -51,17 +53,17 @@ class SurvivalSystemTest {
 
     @Test
     void shouldDamagePlayerWhenHungerReachesZero() {
-        survivalSystem.update(21f, survivalPlayers, combatPlayers);
+        survivalSystem.update(21f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         combatPlayer.takeDamage(5f);
         float initialHealth = combatPlayer.health();
 
-        survivalSystem.update(178f, survivalPlayers, combatPlayers);
+        survivalSystem.update(178f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         assertEquals(0.1f, survivalPlayer.hunger(), 0.001f);
         assertEquals(initialHealth, combatPlayer.health(), 0.001f);
 
-        survivalSystem.update(1f, survivalPlayers, combatPlayers);
+        survivalSystem.update(1f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         assertEquals(0f, survivalPlayer.hunger(), 0.001f);
         assertEquals(
@@ -73,12 +75,12 @@ class SurvivalSystemTest {
 
     @Test
     void shouldReportPlayerDeathFromStarvation() {
-        survivalSystem.update(199f, survivalPlayers, combatPlayers);
+        survivalSystem.update(199f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         List<Integer> deadPlayers = List.of();
 
         while (combatPlayer.isAlive()) {
-            deadPlayers = survivalSystem.update(1f, survivalPlayers, combatPlayers);
+            deadPlayers = survivalSystem.update(1f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
         }
 
         assertEquals(List.of(1), deadPlayers);
@@ -90,7 +92,7 @@ class SurvivalSystemTest {
         combatPlayer.takeDamage(combatPlayer.health());
 
         List<Integer> deadPlayers =
-            survivalSystem.update(1f, survivalPlayers, combatPlayers);
+            survivalSystem.update(1f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         assertTrue(deadPlayers.isEmpty());
     }
@@ -99,7 +101,7 @@ class SurvivalSystemTest {
     void shouldSkipPlayersWithoutCombatPlayer() {
         combatPlayers.clear();
 
-        survivalSystem.update(10f, survivalPlayers, combatPlayers);
+        survivalSystem.update(10f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         assertEquals(
             SurvivalRules.PLAYER_MAX_HUNGER,
@@ -113,7 +115,7 @@ class SurvivalSystemTest {
         combatPlayer.takeDamage(10f);
         float damagedHealth = combatPlayer.health();
 
-        survivalSystem.update(1f, survivalPlayers, combatPlayers);
+        survivalSystem.update(1f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         assertEquals(
             damagedHealth + SurvivalRules.HEALTH_REGENERATION_RATE,
@@ -128,7 +130,7 @@ class SurvivalSystemTest {
         combatPlayer.takeDamage(10f);
         float damagedHealth = combatPlayer.health();
 
-        survivalSystem.update(1f, survivalPlayers, combatPlayers);
+        survivalSystem.update(1f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         assertEquals(18.9f, survivalPlayer.hunger(), 0.001f);
         assertEquals(
@@ -144,7 +146,7 @@ class SurvivalSystemTest {
         combatPlayer.takeDamage(10f);
         float damagedHealth = combatPlayer.health();
 
-        survivalSystem.update(0f, survivalPlayers, combatPlayers);
+        survivalSystem.update(0f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         assertEquals(18f, survivalPlayer.hunger(), 0.001f);
         assertEquals(damagedHealth, combatPlayer.health(), 0.001f);
@@ -156,7 +158,7 @@ class SurvivalSystemTest {
         combatPlayer.takeDamage(10f);
         float damagedHealth = combatPlayer.health();
 
-        survivalSystem.update(1f, survivalPlayers, combatPlayers);
+        survivalSystem.update(1f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         assertEquals(8.9f, survivalPlayer.hunger(), 0.001f);
         assertEquals(damagedHealth, combatPlayer.health(), 0.001f);
@@ -164,7 +166,7 @@ class SurvivalSystemTest {
 
     @Test
     void shouldNotRegenerateHealthBeyondMaximum() {
-        survivalSystem.update(1f, survivalPlayers, combatPlayers);
+        survivalSystem.update(1f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         assertEquals(CombatRules.PLAYER_MAX_HEALTH, combatPlayer.health(), 0.001f);
     }
@@ -173,8 +175,48 @@ class SurvivalSystemTest {
     void shouldNotRegenerateDeadPlayers() {
         combatPlayer.takeDamage(combatPlayer.health());
 
-        survivalSystem.update(1f, survivalPlayers, combatPlayers);
+        survivalSystem.update(1f, survivalPlayers, combatPlayers, WeatherType.CLEAR);
 
         assertEquals(0f, combatPlayer.health(), 0.001f);
+    }
+
+    @Test
+    void shouldDepleteHungerFasterDuringSnow() {
+        float initialHealth = combatPlayer.health();
+
+        survivalSystem.update(10f, survivalPlayers, combatPlayers, WeatherType.SNOW);
+
+        float expectedHunger = SurvivalRules.PLAYER_MAX_HUNGER
+            - (SurvivalRules.HUNGER_DEPLETION_RATE * SurvivalRules.SNOW_HUNGER_MULTIPLIER * 10f);
+
+        assertEquals(expectedHunger, survivalPlayer.hunger(), 0.001f);
+        assertEquals(initialHealth, combatPlayer.health(), 0.001f);
+    }
+
+    @Test
+    void shouldRegenerateHealthSlowerDuringRain() {
+        combatPlayer.takeDamage(10f);
+        float damagedHealth = combatPlayer.health();
+
+        survivalSystem.update(1f, survivalPlayers, combatPlayers, WeatherType.RAIN);
+
+        float expectedHealth = damagedHealth
+            + (SurvivalRules.HEALTH_REGENERATION_RATE * SurvivalRules.RAIN_REGENERATION_MULTIPLIER);
+
+        assertEquals(expectedHealth, combatPlayer.health(), 0.001f);
+    }
+
+    @Test
+    void shouldRegenerateHealthAtNormalRateDuringSnow() {
+        combatPlayer.takeDamage(10f);
+        float damagedHealth = combatPlayer.health();
+
+        survivalSystem.update(1f, survivalPlayers, combatPlayers, WeatherType.SNOW);
+
+        assertEquals(
+            damagedHealth + SurvivalRules.HEALTH_REGENERATION_RATE,
+            combatPlayer.health(),
+            0.001f
+        );
     }
 }

@@ -28,6 +28,7 @@ import com.esotericsoftware.kryonet.Listener;
 import com.projectoverseer.config.ClientConfig;
 import com.projectoverseer.entities.Player;
 import com.projectoverseer.environment.DayNightRenderer;
+import com.projectoverseer.environment.WeatherRenderer;
 import com.projectoverseer.gameplay.Inventory;
 import com.projectoverseer.gameplay.ItemStack;
 import com.projectoverseer.shared.Network;
@@ -58,11 +59,9 @@ import com.projectoverseer.shared.Network.TimeSync;
 import com.projectoverseer.shared.Network.TreeHit;
 import com.projectoverseer.shared.Network.TreeRemoved;
 import com.projectoverseer.shared.Network.Welcome;
-import com.projectoverseer.shared.world.Chunk;
-import com.projectoverseer.shared.world.ChunkManager;
-import com.projectoverseer.shared.world.ResourceGatheringRules;
-import com.projectoverseer.shared.world.ResourceType;
-import com.projectoverseer.shared.world.WorldResource;
+import com.projectoverseer.shared.Network.WeatherSync;
+import com.projectoverseer.shared.Network.CampfireUpdated;
+import com.projectoverseer.shared.world.*;
 import com.projectoverseer.shared.world.generation.WorldGenerator;
 import com.projectoverseer.ui.CraftingMenu;
 import com.projectoverseer.ui.GameHUD;
@@ -131,6 +130,10 @@ public class Main extends ApplicationAdapter {
 
     private final Set<Long> destroyedResources = new HashSet<>();
     private final Set<Long> depletedBerryBushes = new HashSet<>();
+    private final Set<Long> extinguishedCampfires = new HashSet<>();
+
+    private volatile WeatherType currentWeather = WeatherType.CLEAR;
+    private WeatherRenderer weatherRenderer;
 
     @Override
     public void create() {
@@ -143,6 +146,7 @@ public class Main extends ApplicationAdapter {
         worldObjectRenderer = new WorldObjectRenderer();
         chunks = List.of();
         dayNightRenderer = new DayNightRenderer();
+        weatherRenderer = new WeatherRenderer();
 
         createClient();
 
@@ -474,6 +478,25 @@ public class Main extends ApplicationAdapter {
                         showMenu(connectionError);
                     });
                 }
+                else if (object instanceof WeatherSync sync) {
+                    Gdx.app.postRunnable(() -> {
+                        currentWeather = sync.weatherType;
+                    });
+                } else if (object instanceof CampfireUpdated updated) {
+                    Gdx.app.postRunnable(() -> {
+                        long key = resourceKey(updated.tileX, updated.tileY);
+                        if (updated.count == 0) {
+                            extinguishedCampfires.add(key);
+                        } else {
+                            extinguishedCampfires.remove(key);
+                        }
+                        updateCampfireInWorld(
+                            updated.tileX,
+                            updated.tileY,
+                            updated.count
+                        );
+                    });
+                }
             }
 
             @Override
@@ -515,6 +538,8 @@ public class Main extends ApplicationAdapter {
         }
         destroyedResources.clear();
         depletedBerryBushes.clear();
+        extinguishedCampfires.clear();
+        currentWeather = WeatherType.CLEAR;
         gameState = GameState.CONNECTING;
         connectionError = null;
         chunks = List.of();
@@ -814,6 +839,10 @@ public class Main extends ApplicationAdapter {
         worldObjectRenderer.render(batch, chunks, camera, player, otherPlayers.values());
         batch.end();
 
+        // Weather
+        weatherRenderer.update(currentWeather, Gdx.graphics.getDeltaTime());
+        weatherRenderer.render(camera, batch, isNight);
+
         hud.render(
             Gdx.graphics.getDeltaTime(),
             allowGameplayInput
@@ -905,7 +934,9 @@ private void removeTreeFromWorld(int tileX, int tileY) {
     }
 
     private void removeCampfireFromWorld(int tileX, int tileY) {
-        destroyedResources.add(resourceKey(tileX, tileY));
+        long key = resourceKey(tileX, tileY);
+        destroyedResources.add(key);
+        extinguishedCampfires.remove(key);
 
         int chunkX = Chunk.chunkCoordinate(tileX);
         int chunkY = Chunk.chunkCoordinate(tileY);
@@ -929,6 +960,23 @@ private void removeTreeFromWorld(int tileX, int tileY) {
         }
     }
 
+    private void updateCampfireInWorld(int tileX, int tileY, int count) {
+        int chunkX = Chunk.chunkCoordinate(tileX);
+        int chunkY = Chunk.chunkCoordinate(tileY);
+
+        for (Chunk chunk : chunks) {
+            if (chunk.getChunkX() != chunkX || chunk.getChunkY() != chunkY) {
+                continue;
+            }
+
+            int localX = Chunk.localCoordinate(tileX);
+            int localY = Chunk.localCoordinate(tileY);
+
+            chunk.setResource(localX, localY, ResourceType.CAMPFIRE, count);
+            return;
+        }
+    }
+
     @Override
     public void dispose() {
         if (welcomeTimeout != null) welcomeTimeout.cancel();
@@ -947,6 +995,7 @@ private void removeTreeFromWorld(int tileX, int tileY) {
         if (chatUI != null) chatUI.dispose();
         if (hud != null) hud.dispose();
         if (respawnScreen != null) respawnScreen.dispose();
+        if (weatherRenderer != null) weatherRenderer.dispose();
     }
 
     private void disposeOtherPlayers() {
@@ -998,6 +1047,9 @@ private void removeTreeFromWorld(int tileX, int tileY) {
                         ResourceType.BERRY_BUSH,
                         0
                     );
+                } else if (resource.type() == ResourceType.CAMPFIRE
+                    && extinguishedCampfires.contains(key)) {
+                    chunk.setResource(localX, localY, ResourceType.CAMPFIRE, 0);
                 }
             }
         }

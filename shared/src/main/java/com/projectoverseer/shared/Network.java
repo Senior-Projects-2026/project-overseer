@@ -11,6 +11,7 @@ import com.projectoverseer.shared.chat.ChatMessage;
 
 import com.esotericsoftware.kryo.Kryo;
 import com.esotericsoftware.kryonet.EndPoint;
+import com.projectoverseer.shared.world.WeatherType;
 
 public class Network {
     // 1. Constants and configuration
@@ -88,6 +89,10 @@ public class Network {
         kryo.register(FaunaSpawned.class);
         kryo.register(FaunaPosition.class);
         kryo.register(FaunaRemoved.class);
+
+        kryo.register(WeatherType.class);
+        kryo.register(WeatherSync.class);
+        kryo.register(CampfireUpdated.class);
     }
 
     // 3. DTOs
@@ -432,6 +437,25 @@ public class Network {
         public FaunaRemoved(String id, boolean killed) {
             this.id = id;
             this.killed = killed;
+        }
+    }
+    public static class WeatherSync {
+        public WeatherType weatherType;
+        public WeatherSync() {}
+        public WeatherSync(WeatherType weatherType) {
+            this.weatherType = weatherType;
+        }
+    }
+
+    public static class CampfireUpdated {
+        public int tileX;
+        public int tileY;
+        public int count; // 1 = lit, 0 = unlit
+        public CampfireUpdated() {}
+        public CampfireUpdated(int tileX, int tileY, int count) {
+            this.tileX = tileX;
+            this.tileY = tileY;
+            this.count = count;
         }
     }
 }

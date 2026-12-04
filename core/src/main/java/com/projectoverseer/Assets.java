@@ -40,9 +40,14 @@ public final class Assets {
     public static final String WORLD_BERRY_BUSH = "world/berry_bush.png";
     public static final String WORLD_BUSH = "world/bush.png";
     public static final String WORLD_CAMPFIRE = "world/campfire.png";
+    public static final String WORLD_CAMPFIRE_EXTINGUISHED = "world/campfire_extinguished.png";
 
     // --- Audio ---
     public static final String MUSIC_MENU = "sounds/background/menu_background.mp3";
     public static final String SFX_MENU_CLICK = "sounds/sfx/menu_click.mp3";
     public static final String SFX_MENU_HOVER = "sounds/sfx/menu_button_hover.mp3";
+
+    // --- Weather ---
+    public static final String WORLD_RAIN_SHEET = "world/rain_sheet.png";
+    public static final String WORLD_SNOW_SHEET = "world/snow_sheet.png";
 }
