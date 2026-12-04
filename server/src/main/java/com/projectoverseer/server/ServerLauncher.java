@@ -60,6 +60,8 @@ import com.projectoverseer.shared.Network.TimeSync;
 import com.projectoverseer.shared.Network.TreeHit;
 import com.projectoverseer.shared.Network.TreeRemoved;
 import com.projectoverseer.shared.Network.Welcome;
+import com.projectoverseer.shared.Network.CampfireUpdated;
+import com.projectoverseer.shared.Network.WeatherSync;
 import com.projectoverseer.shared.combat.CombatConfig;
 import com.projectoverseer.shared.combat.CombatRules;
 import com.projectoverseer.shared.crafting.CraftingRecipe;
@@ -74,7 +76,6 @@ import com.projectoverseer.server.chat.ChatService;
 import com.projectoverseer.shared.chat.ChatMessage;
 import com.projectoverseer.shared.player.JoinRequest;
 import com.projectoverseer.shared.player.JoinRejected;
-import com.projectoverseer.shared.player.PlayerName;
 import com.projectoverseer.server.player.PlayerAdmission;
 
 
@@ -135,6 +136,9 @@ public class ServerLauncher {
     private static final float MIN_SPAWN_RADIUS = ServerConfig.getFloat("ai.spawn.min.radius", 380f);
     private static final float MAX_SPAWN_RADIUS = ServerConfig.getFloat("ai.spawn.max.radius", 750f);
     private static final float MOB_DESPAWN_RADIUS = ServerConfig.getFloat("ai.despawn.radius", 1100f);
+    private static List<Network.CampfireUpdated> extinguishedCampfires;
+    private static com.projectoverseer.server.weather.WeatherSystem weatherSystem;
+
 
     public static void main(String[] args) throws IOException {
         long defaultSeed = Long.parseLong(Network.CONFIG.getProperty("world.seed", "123"));
@@ -186,7 +190,8 @@ public class ServerLauncher {
 
         Map<Long, Integer> campfireHits = new HashMap<>();
         List<CampfireRemoved> destroyedCampfires = new ArrayList<>();
-
+weatherSystem = new com.projectoverseer.server.weather.WeatherSystem();
+        extinguishedCampfires = new ArrayList<>();
 
         server.addListener(new Listener() {
 
@@ -279,6 +284,12 @@ public class ServerLauncher {
 
                       for (CampfireRemoved removed : destroyedCampfires) {
                             connection.sendTCP(removed);
+                        }
+
+                        connection.sendTCP(new WeatherSync(weatherSystem.current()));
+
+                        for (CampfireUpdated updated : extinguishedCampfires) {
+                            connection.sendTCP(updated);
                         }
 
                         return;
@@ -761,6 +772,9 @@ public class ServerLauncher {
                             punch.tileY
                         );
 
+                        extinguishedCampfires.removeIf(
+                            u -> u.tileX == punch.tileX && u.tileY == punch.tileY
+                        );
                         destroyedCampfires.add(removed);
                         server.sendToAllTCP(removed);
 
@@ -1012,6 +1026,9 @@ public class ServerLauncher {
         boolean isNight = timeTimer > DAY_LENGTH_SECONDS * NIGHT_THRESHOLD;
 
         handleDeadPlayers(survival.update(delta, survivalPlayers, combatPlayers), server);
+        weatherSystem.update(delta, worldChunks, server::sendToAllTCP, extinguishedCampfires);
+
+        handleDeadPlayers(survival.update(delta, survivalPlayers, combatPlayers, weatherSystem.current()), server);
         syncHunger(delta, server);
         syncStarvationHealth(delta, server);
         syncRegenerationHealth(delta, server);
@@ -1029,7 +1046,7 @@ public class ServerLauncher {
         }
 
         float actualTickMs = (System.nanoTime() - tickStartNs) / 1_000_000.0f;
-        overseerTelemetry.update(delta, actualTickMs, day, isNight, aiSystem.getEntities().size(), combatPlayers, playerInventories);
+        overseerTelemetry.update(delta, actualTickMs, day, isNight, aiSystem.getEntities().size(), combatPlayers, playerInventories, weatherSystem.current().name());
 
         timeTimer += delta;
         syncTimer += delta;

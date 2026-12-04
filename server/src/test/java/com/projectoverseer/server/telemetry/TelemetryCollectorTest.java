@@ -8,6 +8,7 @@ import com.projectoverseer.server.config.ServerConfig;
 import com.projectoverseer.shared.combat.CombatRules;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
+import com.projectoverseer.shared.world.WeatherType;
 import org.junit.jupiter.api.Test;
 
 import java.io.OutputStream;
@@ -150,6 +151,8 @@ class TelemetryCollectorTest {
             exchange.close();
         });
         mockServer.start();
+            // Simulate 10 seconds passing (Daytime)
+            collector.update(10f, 1, false, 0, players, inventories, WeatherType.CLEAR.name());
 
         int port = mockServer.getAddress().getPort();
         TelemetryCollector collector = new TelemetryCollector("http://127.0.0.1:" + port + "/evaluate");
@@ -159,5 +162,8 @@ class TelemetryCollectorTest {
 
         OverseerDecision.SpawnDecisionData decision = collector.getSpawnDecision(false);
         assertEquals(OverseerDecision.defaultFallback(false).max_alive, decision.max_alive);
+            // Simulate 25 more seconds (Nighttime, triggers HTTP request)
+            collector.update(25f, 1, true, 0, players, inventories, WeatherType.CLEAR.name());
+        }, "The collector should gracefully handle updates and event tracking without crashing");
     }
 }
