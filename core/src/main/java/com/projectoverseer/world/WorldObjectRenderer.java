@@ -14,11 +14,12 @@ import com.badlogic.gdx.utils.LongMap;
 import com.badlogic.gdx.utils.TimeUtils;
 import com.projectoverseer.Assets;
 import com.projectoverseer.entities.Player;
+import com.projectoverseer.shared.Network.MobSnapshot;
 import com.projectoverseer.shared.world.Chunk;
 import com.projectoverseer.shared.world.WorldResource;
 
 
-/** Draws resources and all players in a common back-to-front ground-Y order. */
+/** Draws resources, players, and mobs in a common back-to-front ground-Y order. */
 public final class WorldObjectRenderer implements Disposable {
     private final List<Texture> textures = new ArrayList<>();
     private final List<DrawEntry> entries = new ArrayList<>();
@@ -37,8 +38,6 @@ public final class WorldObjectRenderer implements Disposable {
 
     public WorldObjectRenderer() {
         try {
-            // Regions remove empty padding in the original generated PNGs without
-            // rewriting them. Anchors and world dimensions are in ResourceAppearance.
             tree = load(Assets.WORLD_TREE, 22, 73, 1057, 1308);
             rocks = new TextureRegion[]{
                 load(Assets.WORLD_ROCK_1, 346, 278, 759, 609),
@@ -88,7 +87,7 @@ public final class WorldObjectRenderer implements Disposable {
 
         TextureRegion[] animationFrames = new TextureRegion[
             frames.length * frames[0].length
-        ];
+            ];
 
         int index = 0;
         for (TextureRegion[] row : frames) {
@@ -107,7 +106,8 @@ public final class WorldObjectRenderer implements Disposable {
 
     /** Caller owns the begun batch, configured with the world camera projection. */
     public void render(SpriteBatch batch, Iterable<Chunk> chunks, OrthographicCamera camera,
-                       Player localPlayer, Iterable<Player> otherPlayers) {
+                       Player localPlayer, Iterable<Player> otherPlayers,
+                       Iterable<MobSnapshot> mobs, MobRenderer mobRenderer) {
         entries.clear();
         VisibleTileBounds view = VisibleTileBounds.fromView(camera.position.x, camera.position.y,
             camera.viewportWidth, camera.viewportHeight, camera.zoom);
@@ -117,12 +117,8 @@ public final class WorldObjectRenderer implements Disposable {
         for (Chunk chunk : chunks) {
             for (WorldResource resource : chunk.getResources()) {
                 ResourceAppearance.Placement placement = ResourceAppearance.placement(resource);
-                // Test the whole sprite, not its anchor tile: a canopy can remain on
-                // screen even when the trunk's tile or chunk is outside the view.
                 if (!placement.intersects(view)) continue;
-                TextureRegion region;
-
-                region = switch (resource.type()) {
+                TextureRegion region = switch (resource.type()) {
                     case TREE -> tree;
                     case ROCK -> rocks[ResourceAppearance.rockVariant(
                         resource.tileX(),
@@ -132,29 +128,34 @@ public final class WorldObjectRenderer implements Disposable {
                     case CAMPFIRE -> resource.count() > 0 ? campfire.getKeyFrame(animationTime) : campfireExtinguished;
                 };
 
-                float drawX = placement.x();
-
-                drawX += getResourceShakeX(
-                    resource.tileX(),
-                    resource.tileY()
-                );
+                float drawX = placement.x() + getResourceShakeX(resource.tileX(), resource.tileY());
 
                 entries.add(new DrawEntry(
                     placement.groundY(),
                     drawX,
                     region,
                     placement,
+                    null,
                     null
                 ));
             }
         }
         addPlayer(localPlayer);
         for (Player player : otherPlayers) addPlayer(player);
+        if (mobs != null && mobRenderer != null) {
+            for (MobSnapshot mob : mobs) {
+                if (mob == null) continue;
+                float feetY = mob.y - MobRenderer.SIZE / 2f;
+                entries.add(new DrawEntry(feetY, mob.x - MobRenderer.SIZE / 2f, null, null, null, mob));
+            }
+        }
         entries.sort(Comparator.comparingDouble(DrawEntry::groundY).reversed()
             .thenComparingDouble(DrawEntry::x));
         for (DrawEntry entry : entries) {
             if (entry.player() != null) {
                 entry.player().render(batch);
+            } else if (entry.mob() != null) {
+                mobRenderer.renderOne(batch, entry.mob());
             } else {
                 ResourceAppearance.Placement p = entry.placement();
                 batch.draw(
@@ -164,17 +165,14 @@ public final class WorldObjectRenderer implements Disposable {
                     p.width(),
                     p.height()
                 );
-
             }
         }
         entries.clear();
     }
 
     private void addPlayer(Player player) {
-        // Player sprites are drawn from their bottom-left; Y is the feet baseline.
-        entries.add(new DrawEntry(player.getY(), player.getX(), null, null, player));
+        entries.add(new DrawEntry(player.getY(), player.getX(), null, null, player, null));
     }
-
 
     public WorldResource findResourceAt(
         Iterable<Chunk> chunks,
@@ -187,7 +185,6 @@ public final class WorldObjectRenderer implements Disposable {
 
         for (Chunk chunk : chunks) {
             for (WorldResource resource : chunk.getResources()) {
-
                 ResourceAppearance.Placement placement =
                     ResourceAppearance.placement(resource);
 
@@ -201,7 +198,6 @@ public final class WorldObjectRenderer implements Disposable {
                     continue;
                 }
 
-                // Alegem obiectul desenat deasupra celorlalte
                 if (placement.groundY() < selectedGroundY
                     || (placement.groundY() == selectedGroundY
                     && placement.x() > selectedX)) {
@@ -254,5 +250,6 @@ public final class WorldObjectRenderer implements Disposable {
     }
 
     private record DrawEntry(float groundY, float x, TextureRegion region,
-                             ResourceAppearance.Placement placement, Player player) {}
+                             ResourceAppearance.Placement placement, Player player,
+                             MobSnapshot mob) {}
 }

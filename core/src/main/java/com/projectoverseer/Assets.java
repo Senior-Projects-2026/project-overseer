@@ -8,6 +8,8 @@ public final class Assets {
 
     // --- Entities ---
     public static final String PLAYER_SPRITESHEET = "player.png";
+    public static final String WOLF_SPRITESHEET = "entities/wolf-sprites.png";
+    public static final String BEAR_SPRITESHEET = "entities/bear-sprites.png";
 
     // --- Items ---
     public static final String ITEM_AXE = "ui/items/axe.png";

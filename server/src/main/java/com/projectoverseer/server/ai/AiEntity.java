@@ -3,8 +3,10 @@ package com.projectoverseer.server.ai;
 import com.badlogic.gdx.ai.fsm.DefaultStateMachine;
 import com.badlogic.gdx.ai.fsm.StateMachine;
 import com.badlogic.gdx.math.Vector2;
+import com.projectoverseer.server.combat.CombatTarget;
 
-public class AiEntity implements Targetable {
+public class AiEntity implements Targetable, CombatTarget {
+    private static final float COMBAT_SIZE = 24.0f;
 
     private final String id;
     private final AiConfig config;
@@ -40,6 +42,9 @@ public class AiEntity implements Targetable {
     }
 
     public void update(float dt) {
+        if (dt < 0.0f || !Float.isFinite(dt)) {
+            throw new IllegalArgumentException("dt must be non-negative and finite");
+        }
         if (!isAlive()) {
             return; // dead entities don't think, move or attack
         }
@@ -110,13 +115,17 @@ public class AiEntity implements Targetable {
         return targetEntity != null && targetEntity.isAlive();
     }
 
-    /** True when the entity has been pulled further from its spawn than leashRadius. */
+    /**
+     * True when the entity has been pulled further from its spawn than leashRadius.
+     */
     public boolean isOutsideLeash() {
         float r = config.leashRadius();
         return position.dst2(spawnPosition) > r * r;
     }
 
-    /** Whether an external system (AiSystem) may assign this entity a new target right now. */
+    /**
+     * Whether an external system (AiSystem) may assign this entity a new target right now.
+     */
     public boolean canAcquireTarget() {
         EntityState state = getCurrentState();
         return isAlive() && (state == EntityState.IDLE || state == EntityState.WANDER);
@@ -129,10 +138,17 @@ public class AiEntity implements Targetable {
 
     @Override
     public void takeDamage(float amount) {
+        if (amount < 0.0f || !Float.isFinite(amount)) {
+            throw new IllegalArgumentException("damage must be non-negative and finite");
+        }
         this.health = Math.max(0.0f, this.health - amount);
+        if (!isAlive()) {
+            stateMachine.changeState(EntityState.DEAD);
+        } else if (getCurrentState() != EntityState.HURT) {
+            stateMachine.changeState(EntityState.HURT);
+        }
     }
 
-    // Getters & Setters
     public String getId() {
         return id;
     }
@@ -167,7 +183,10 @@ public class AiEntity implements Targetable {
     }
 
     public void setHealth(float health) {
-        this.health = Math.min(health, config.maxHealth());
+        if (!Float.isFinite(health)) {
+            throw new IllegalArgumentException("health must be finite");
+        }
+        this.health = Math.max(0.0f, Math.min(health, config.maxHealth()));
     }
 
     public float getDeltaTime() {
@@ -200,5 +219,73 @@ public class AiEntity implements Targetable {
 
     public void setTargetEntity(Targetable targetEntity) {
         this.targetEntity = targetEntity;
+    }
+
+    @Override
+    public String combatId() {
+        return "enemy:" + id;
+    }
+
+    /**
+     * Combat uses bottom-left bounds while AI navigation stores the centre point.
+     */
+    @Override
+    public float x() {
+        return position.x - COMBAT_SIZE / 2.0f;
+    }
+
+    @Override
+    public float y() {
+        return position.y - COMBAT_SIZE / 2.0f;
+    }
+
+    @Override
+    public float width() {
+        return COMBAT_SIZE;
+    }
+
+    @Override
+    public float height() {
+        return COMBAT_SIZE;
+    }
+
+    @Override
+    public void moveTo(float x, float y) {
+        position.set(x + COMBAT_SIZE / 2.0f, y + COMBAT_SIZE / 2.0f);
+    }
+
+
+    public void onDamagedBy(Targetable attacker) {
+        if (!isAlive() || attacker == null || !attacker.isAlive()) {
+            return;
+        }
+        EntityState current = getCurrentState();
+        // Do not interrupt a mob that is actively leashing/resetting home or fleeing
+        if (current == EntityState.RETURN || current == EntityState.FLEE) {
+            return;
+        }
+        this.targetEntity = attacker;
+        if (current == EntityState.IDLE || current == EntityState.WANDER) {
+            stateMachine.changeState(EntityState.CHASE);
+        }
+    }
+
+    @Override
+    public void respawn(float x, float y) {
+        moveTo(x, y);
+        spawnPosition.set(position);
+        targetPosition.set(position);
+        this.targetEntity = null;
+        this.attackCooldownTimer = 0.0f;
+        setHealth(config.maxHealth());
+        stateMachine.changeState(EntityState.IDLE);
+    }
+
+    @Override
+    public void restoreHealth(float amount) {
+        if (amount < 0.0f || !Float.isFinite(amount)) {
+            throw new IllegalArgumentException("healing must be non-negative and finite");
+        }
+        setHealth(health + amount);
     }
 }
