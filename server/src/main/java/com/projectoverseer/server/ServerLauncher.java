@@ -367,6 +367,10 @@ public class ServerLauncher {
                         accepted.directionY = swing.directionY();
                         server.sendToAllTCP(accepted);
                         for (CombatTarget target : combat.resolve(combatPlayer.combatId(), swing)) {
+                            if (target instanceof CombatPlayer) {
+                                server.sendToAllTCP(new com.projectoverseer.shared.Network.PlayerImpact(
+                                    target.x() + target.width() / 2f, target.y() + target.height() / 2f));
+                            }
                             Knockback.apply(target, swing.directionX(), swing.directionY(), swing.stats().knockback(),
                                 (tileX, tileY) -> {
                                     Chunk chunk = findChunk(tileX, tileY);

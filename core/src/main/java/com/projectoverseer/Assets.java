@@ -40,6 +40,11 @@ public final class Assets {
 
     // --- Audio ---
     public static final String MUSIC_MENU = "sounds/background/menu_background.mp3";
+    public static final String SFX_SWORD_EQUIP = "sounds/sfx/sword_equip.mp3";
+    public static final String SFX_FOOTSTEP_GRASS = "sounds/sfx/footstep_grass_000.ogg";
+    public static final String SFX_SWORD_SWING = "sounds/sfx/sword_swing.mp3";
+    public static final String SFX_PUNCH = "sounds/sfx/punch.mp3";
+    public static final String SFX_PLAYER_IMPACT = "sounds/sfx/player_impact.mp3";
     public static final String SFX_MENU_CLICK = "sounds/sfx/menu_click.mp3";
     public static final String SFX_MENU_HOVER = "sounds/sfx/menu_button_hover.mp3";
 

@@ -87,9 +87,16 @@ public class Network {
         kryo.register(WeatherType.class);
         kryo.register(WeatherSync.class);
         kryo.register(CampfireUpdated.class);
+        kryo.register(PlayerImpact.class);
     }
 
     // 3. DTOs
+    /** Server-confirmed melee hit, independent of regeneration/starvation health updates. */
+    public static class PlayerImpact {
+        public float x, y;
+        public PlayerImpact() {}
+        public PlayerImpact(float x, float y) { this.x = x; this.y = y; }
+    }
     /** Server to player: authoritative health; position corrects movement on death. */
     public static class PlayerHealth {
         public int playerId;

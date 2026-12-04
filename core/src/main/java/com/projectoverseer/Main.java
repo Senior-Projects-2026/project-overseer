@@ -26,6 +26,8 @@ import com.esotericsoftware.kryonet.Connection;
 import com.esotericsoftware.kryonet.Listener;
 
 import com.projectoverseer.config.ClientConfig;
+import com.projectoverseer.audio.CombatAudio;
+import com.projectoverseer.audio.FootstepAudio;
 import com.projectoverseer.entities.Player;
 import com.projectoverseer.environment.DayNightRenderer;
 import com.projectoverseer.environment.WeatherRenderer;
@@ -129,6 +131,8 @@ public class Main extends ApplicationAdapter {
 
     private volatile WeatherType currentWeather = WeatherType.CLEAR;
     private WeatherRenderer weatherRenderer;
+    private CombatAudio combatAudio;
+    private FootstepAudio footstepAudio;
 
     @Override
     public void create() {
@@ -142,6 +146,8 @@ public class Main extends ApplicationAdapter {
         chunks = List.of();
         dayNightRenderer = new DayNightRenderer();
         weatherRenderer = new WeatherRenderer();
+        combatAudio = new CombatAudio();
+        footstepAudio = new FootstepAudio();
 
         createClient();
 
@@ -237,6 +243,10 @@ public class Main extends ApplicationAdapter {
                                 remote.interpolateRemoteState(position.x, position.y, position.direction, position.moving);
                             }
                             remote.setHeldItem(position.heldItemId);
+                            if (gameState == GameState.PLAYING && isConnected) {
+                                combatAudio.heldItem(position.playerId, position.heldItemId, false,
+                                    position.x, position.y, player.getX(), player.getY());
+                            }
                         }
                     });
                 } else if (object instanceof PlayerLeft) {
@@ -244,6 +254,8 @@ public class Main extends ApplicationAdapter {
                     Gdx.app.postRunnable(() -> {
                         Player removed = otherPlayers.remove(leftId);
                         movementRevisions.remove(leftId);
+                        combatAudio.forget(leftId);
+                        footstepAudio.forget(leftId);
                         if (removed != null) removed.dispose();
                     });
                 } else if (object instanceof TimeSync) {
@@ -358,6 +370,7 @@ public class Main extends ApplicationAdapter {
                         });
                     }else if (object instanceof AttackAccepted attack) {
                     Gdx.app.postRunnable(() -> {
+                        if (!isConnected || gameState != GameState.PLAYING) return;
                         Player attacker;
                         if (attack.playerId == playerId) {
                             attacker = player;
@@ -368,6 +381,14 @@ public class Main extends ApplicationAdapter {
                                 attack.playerId, id -> new Player(false));
                         }
                         attacker.triggerAttack(attack.itemId);
+                        combatAudio.attack(attack.itemId, attack.originX, attack.originY,
+                            player.getX() + 16f, player.getY() + 16f);
+                    });
+                }
+                else if (object instanceof com.projectoverseer.shared.Network.PlayerImpact impact) {
+                    Gdx.app.postRunnable(() -> {
+                        if (!isConnected || gameState != GameState.PLAYING) return;
+                        combatAudio.impact(impact.x, impact.y, player.getX() + 16f, player.getY() + 16f);
                     });
                 }
                 else if (object instanceof InventorySync sync) {
@@ -511,6 +532,8 @@ public class Main extends ApplicationAdapter {
         destroyedResources.clear();
         depletedBerryBushes.clear();
         extinguishedCampfires.clear();
+        combatAudio.reset();
+        footstepAudio.reset();
         currentWeather = WeatherType.CLEAR;
         gameState = GameState.CONNECTING;
         connectionError = null;
@@ -732,8 +755,17 @@ public class Main extends ApplicationAdapter {
         }
         boolean allowGameplayInput =
             !chatUI.isTyping() && !craftingMenu.isOpen();
+        float beforeX = player.getX();
+        float beforeY = player.getY();
         player.update(chunks, allowGameplayInput);
+        if (gameState == GameState.PLAYING && isConnected) {
+            ItemStack held = player.getInventory().getSlot(player.getInventory().getSelectedSlot());
+            combatAudio.heldItem(playerId, held == null ? "" : held.itemId(), true,
+                player.getX(), player.getY(), player.getX(), player.getY());
+        }
         updateLoadedChunks();
+        footstepAudio.update(playerId, beforeX, beforeY, player.getX(), player.getY(),
+            isConnected && player.isMoving(), chunks, player.getX(), player.getY());
 
         if (isConnected) {
             positionUpdateTimer += Gdx.graphics.getDeltaTime() * 1000f;
@@ -747,7 +779,14 @@ public class Main extends ApplicationAdapter {
             }
         }
 
-        for (Player other : otherPlayers.values()) other.update(chunks);
+        for (Map.Entry<Integer, Player> entry : otherPlayers.entrySet()) {
+            Player other = entry.getValue();
+            float oldX = other.getX();
+            float oldY = other.getY();
+            other.update(chunks);
+            footstepAudio.update(entry.getKey(), oldX, oldY, other.getX(), other.getY(),
+                isConnected && other.isMoving(), chunks, player.getX(), player.getY());
+        }
 
         float deadzoneWidth = ClientConfig.getFloat("camera.deadzone.width", 100f);
         float deadzoneHeight = ClientConfig.getFloat("camera.deadzone.height", 80f);
@@ -958,6 +997,8 @@ private void removeTreeFromWorld(int tileX, int tileY) {
         if (hud != null) hud.dispose();
         if (respawnScreen != null) respawnScreen.dispose();
         if (weatherRenderer != null) weatherRenderer.dispose();
+        if (combatAudio != null) combatAudio.dispose();
+        if (footstepAudio != null) footstepAudio.dispose();
     }
 
     private void disposeOtherPlayers() {
