@@ -8,6 +8,9 @@ public final class Assets {
 
     // --- Entities ---
     public static final String PLAYER_SPRITESHEET = "player.png";
+    public static final String RABBIT_SPRITESHEET = "rabbit.png";
+    public static final String SQUIRREL_SPRITESHEET = "squirrel.png";
+
 
     // --- Items ---
     public static final String ITEM_AXE = "ui/items/axe.png";
@@ -19,7 +22,8 @@ public final class Assets {
     public static final String ITEM_CAMPFIRE = "ui/items/campfire.png";
     public static final String ITEM_WOODEN_FENCE = "ui/items/fence.png";
     public static final String ITEM_STONE_WALL = "ui/items/stone_wall.png";
-
+    public static final String ITEM_RAW_MEAT = "ui/items/raw_meat.png";
+    public static final String ITEM_LEATHER = "ui/items/leather.png";
     // --- HUD ---
     public static final String HUD_HEART_EMPTY = "ui/hud/health/container.png";
     public static final String HUD_HEART_HALF = "ui/hud/health/half.png";
@@ -34,7 +38,7 @@ public final class Assets {
     public static final String WORLD_ROCK_2 = "world/rock-2.png";
     public static final String WORLD_ROCK_3 = "world/rock-3.png";
     public static final String WORLD_BERRY_BUSH = "world/berry_bush.png";
-    public static final String WORLD_BUSH = "world/bush.png";    
+    public static final String WORLD_BUSH = "world/bush.png";
     public static final String WORLD_CAMPFIRE = "world/campfire.png";
 
     // --- Audio ---

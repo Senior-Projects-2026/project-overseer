@@ -67,6 +67,7 @@ import com.projectoverseer.shared.player.JoinRequest;
 import com.projectoverseer.shared.player.JoinRejected;
 import com.projectoverseer.shared.player.PlayerName;
 import com.projectoverseer.server.player.PlayerAdmission;
+import com.projectoverseer.server.ai.fauna.PassiveFaunaSystem;
 
 
 /** Launches the server application. */
@@ -83,6 +84,8 @@ public class ServerLauncher {
 
     private static SurvivalSystem survival;
     private static Map<Integer, SurvivalPlayer> survivalPlayers = new HashMap<>();
+
+    private static PassiveFaunaSystem faunaSystem;
 
     // Server configuration
     private static final int SERVER_SLEEP_TIME = ServerConfig.getInt("server.tick.sleep.ms", 50);
@@ -147,6 +150,7 @@ public class ServerLauncher {
         playerInventories = new HashMap<>();
         AttackValidator attacks = new AttackValidator(CombatConfig.defaults());
         CombatSystem combat = new CombatSystem();
+        faunaSystem = new PassiveFaunaSystem(combat, ServerLauncher::findChunk);
         combatPlayers = new HashMap<>();
 
         survival = new SurvivalSystem();
@@ -165,7 +169,7 @@ public class ServerLauncher {
 
         Map<Long, Integer> campfireHits = new HashMap<>();
         List<CampfireRemoved> destroyedCampfires = new ArrayList<>();
-        
+
 
         server.addListener(new Listener() {
 
@@ -256,11 +260,11 @@ public class ServerLauncher {
                         for (BerryBushUpdated updated : depletedBerryBushes) {
                             connection.sendTCP(updated);
                         }
-                      
+
                       for (CampfireRemoved removed : destroyedCampfires) {
                             connection.sendTCP(removed);
                         }
-
+                        faunaSystem.sendAllToClient(connection);
                         return;
                     }
 
@@ -356,6 +360,7 @@ public class ServerLauncher {
                         accepted.directionY = swing.directionY();
                         server.sendToAllTCP(accepted);
                         for (CombatTarget target : combat.resolve(combatPlayer.combatId(), swing)) {
+                            faunaSystem.onTargetHit(target, id);
                             Knockback.apply(target, swing.directionX(), swing.directionY(), swing.stats().knockback(),
                                 (tileX, tileY) -> {
                                     Chunk chunk = findChunk(tileX, tileY);
@@ -1012,7 +1017,14 @@ public class ServerLauncher {
         syncHunger(delta, server);
         syncStarvationHealth(delta, server);
         syncRegenerationHealth(delta, server);
-
+        faunaSystem.update(
+            delta,
+            server,
+            worldChunks,
+            combatPlayers,
+            playerInventories,
+            ServerLauncher::sendInventorySync
+        );
         boolean isNight = timeTimer > DAY_LENGTH_SECONDS * NIGHT_THRESHOLD;
 
         // enemiesCount = 0 for now, because they are not implemented yet

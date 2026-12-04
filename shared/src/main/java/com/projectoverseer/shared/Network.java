@@ -63,6 +63,8 @@ public class Network {
         kryo.register(BerryBushUpdated.class);
         kryo.register(ConsumeItemRequest.class);
 
+
+
         kryo.register(PunchCampfire.class);
         kryo.register(CampfireHit.class);
         kryo.register(CampfireRemoved.class);
@@ -82,6 +84,10 @@ public class Network {
 
         kryo.register(JoinRequest.class);
         kryo.register(JoinRejected.class);
+
+        kryo.register(FaunaSpawned.class);
+        kryo.register(FaunaPosition.class);
+        kryo.register(FaunaRemoved.class);
     }
 
     // 3. DTOs
@@ -384,5 +390,48 @@ public class Network {
             this.success = success;
         }
     }
+    public static class FaunaSpawned {
+        public String id;
+        public String type;
+        public float x;
+        public float y;
+        public int direction;
 
+        public FaunaSpawned() {}
+        public FaunaSpawned(String id, String type, float x, float y, int direction) {
+            this.id = id;
+            this.type = type;
+            this.x = x;
+            this.y = y;
+            this.direction = direction;
+        }
+    }
+
+    public static class FaunaPosition {
+        public String id;
+        public float x;
+        public float y;
+        public int direction;
+        public boolean moving;
+
+        public FaunaPosition() {}
+        public FaunaPosition(String id, float x, float y, int direction, boolean moving) {
+            this.id = id;
+            this.x = x;
+            this.y = y;
+            this.direction = direction;
+            this.moving = moving;
+        }
+    }
+
+    public static class FaunaRemoved {
+        public String id;
+        public boolean killed;
+
+        public FaunaRemoved() {}
+        public FaunaRemoved(String id, boolean killed) {
+            this.id = id;
+            this.killed = killed;
+        }
+    }
 }

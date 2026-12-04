@@ -75,6 +75,10 @@ import com.projectoverseer.ui.ChatUI;
 import com.projectoverseer.shared.player.JoinRequest;
 import com.projectoverseer.shared.player.JoinRejected;
 import com.projectoverseer.shared.player.PlayerName;
+import com.projectoverseer.entities.Fauna;
+import com.projectoverseer.shared.Network.FaunaPosition;
+import com.projectoverseer.shared.Network.FaunaRemoved;
+import com.projectoverseer.shared.Network.FaunaSpawned;
 
 
 /** {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms. */
@@ -102,6 +106,7 @@ public class Main extends ApplicationAdapter {
 
     private Player player;
     private final Map<Integer, Player> otherPlayers = new HashMap<>();
+    private final Map<String, Fauna> faunaEntities = new HashMap<>();
     private final Map<Integer, Long> movementRevisions = new HashMap<>();
     private TileRenderer tileRenderer;
     private WorldObjectRenderer worldObjectRenderer;
@@ -365,6 +370,28 @@ public class Main extends ApplicationAdapter {
                         }
                         attacker.triggerAttack(attack.itemId);
                     });
+                }else if (object instanceof FaunaSpawned spawned) {
+                    Gdx.app.postRunnable(() -> {
+                        Fauna old = faunaEntities.put(
+                            spawned.id,
+                            new Fauna(spawned.id, spawned.type, spawned.x, spawned.y, spawned.direction)
+                        );
+                        if (old != null) old.dispose();
+                    });
+                } else if (object instanceof FaunaPosition pos) {
+                    Gdx.app.postRunnable(() -> {
+                        Fauna fauna = faunaEntities.get(pos.id);
+                        if (fauna != null) {
+                            fauna.setNetworkState(pos.x, pos.y, pos.direction, pos.moving);
+                        }
+                    });
+                } else if (object instanceof FaunaRemoved removed) {
+                    Gdx.app.postRunnable(() -> {
+                        Fauna fauna = faunaEntities.remove(removed.id);
+                        if (fauna != null) {
+                            fauna.dispose();
+                        }
+                    });
                 }
                 else if (object instanceof InventorySync sync) {
 
@@ -457,6 +484,7 @@ public class Main extends ApplicationAdapter {
 
                 Gdx.app.postRunnable(() -> {
                     disposeOtherPlayers();
+                    disposeFauna();
 
                     if (gameState == GameState.VICTORY) {
                         float victoryDisplaySec = ClientConfig.getFloat("ui.victory.display.seconds", 10f);
@@ -542,6 +570,7 @@ public class Main extends ApplicationAdapter {
         }
         isConnected = false;
         gameState = GameState.MENU;
+        disposeFauna();
         menu.show(status);
     }
 
@@ -723,6 +752,10 @@ public class Main extends ApplicationAdapter {
         }
 
         for (Player other : otherPlayers.values()) other.update(chunks);
+        float dt = Gdx.graphics.getDeltaTime();
+        for (Fauna fauna : faunaEntities.values()) {
+            fauna.update(dt);
+        }
 
         float deadzoneWidth = ClientConfig.getFloat("camera.deadzone.width", 100f);
         float deadzoneHeight = ClientConfig.getFloat("camera.deadzone.height", 80f);
@@ -772,8 +805,12 @@ public class Main extends ApplicationAdapter {
         Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST);
 
         batch.setProjectionMatrix(camera.combined);
+        batch.setProjectionMatrix(camera.combined);
         batch.begin();
         tileRenderer.render(batch, chunks, camera);
+        for (Fauna fauna : faunaEntities.values()) {
+            fauna.render(batch);
+        }
         worldObjectRenderer.render(batch, chunks, camera, player, otherPlayers.values());
         batch.end();
 
@@ -902,6 +939,7 @@ private void removeTreeFromWorld(int tileX, int tileY) {
         if (batch != null) batch.dispose();
         if (player != null) player.dispose();
         disposeOtherPlayers();
+        disposeFauna();
         if (tileRenderer != null) tileRenderer.dispose();
         if (worldObjectRenderer != null) worldObjectRenderer.dispose();
         if (dayNightRenderer != null) dayNightRenderer.dispose();
@@ -969,5 +1007,11 @@ private void removeTreeFromWorld(int tileX, int tileY) {
 
         System.out.println("CLIENT: Loaded " + chunks.size()
             + " chunks around (" + chunkX + ", " + chunkY + ")");
+    }
+    private void disposeFauna() {
+        for (Fauna fauna : faunaEntities.values()) {
+            fauna.dispose();
+        }
+        faunaEntities.clear();
     }
 }
