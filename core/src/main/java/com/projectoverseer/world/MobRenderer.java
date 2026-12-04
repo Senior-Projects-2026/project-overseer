@@ -10,8 +10,10 @@ import com.projectoverseer.Assets;
 import com.projectoverseer.shared.Network.MobSnapshot;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Renders wolf and bear animation frames from their 32px sprite sheets,
@@ -21,6 +23,8 @@ public final class MobRenderer implements Disposable {
     public static final float SIZE = 32f;
     private static final int FRAME_SIZE = 32;
     private static final float MOVE_EPSILON = 0.05f;
+    private static final long ACTIVE_FRAME_MS = 120L;
+    private static final long IDLE_FRAME_MS = 240L;
 
     public enum Facing {
         DOWN,
@@ -81,7 +85,7 @@ public final class MobRenderer implements Disposable {
         boolean[] visited,
         ArrayDeque<Integer> queue
     ) {
-        java.util.Arrays.fill(visited, false);
+        Arrays.fill(visited, false);
         queue.clear();
 
         for (int x = 0; x < FRAME_SIZE; x++) {
@@ -103,6 +107,23 @@ public final class MobRenderer implements Disposable {
             if (lx + 1 < FRAME_SIZE) tryEnqueue(pixmap, originX, originY, lx + 1, ly, visited, queue);
             if (ly > 0) tryEnqueue(pixmap, originX, originY, lx, ly - 1, visited, queue);
             if (ly + 1 < FRAME_SIZE) tryEnqueue(pixmap, originX, originY, lx, ly + 1, visited, queue);
+        }
+
+        // Clear enclosed white pockets (e.g. between legs) disconnected from the border
+        for (int ly = 0; ly < FRAME_SIZE; ly++) {
+            for (int lx = 0; lx < FRAME_SIZE; lx++) {
+                int rgba = pixmap.getPixel(originX + lx, originY + ly);
+                int a = rgba & 0xFF;
+                if (a == 0) continue;
+                int r = (rgba >>> 24) & 0xFF;
+                int g = (rgba >>> 16) & 0xFF;
+                int b = (rgba >>> 8) & 0xFF;
+                int max = Math.max(r, Math.max(g, b));
+                int min = Math.min(r, Math.min(g, b));
+                if (min >= 220 && (max - min) <= 25) {
+                    pixmap.drawPixel(originX + lx, originY + ly, 0x00000000);
+                }
+            }
         }
     }
 
@@ -137,6 +158,18 @@ public final class MobRenderer implements Disposable {
         }
     }
 
+    public void retainIds(Set<String> activeIds) {
+        if (activeIds == null || activeIds.isEmpty()) {
+            trackedMobs.clear();
+            return;
+        }
+        trackedMobs.keySet().retainAll(activeIds);
+    }
+
+    public void clearTracked() {
+        trackedMobs.clear();
+    }
+
     public void render(SpriteBatch batch, Iterable<MobSnapshot> mobs) {
         if (mobs == null) return;
         for (MobSnapshot mob : mobs) {
@@ -161,7 +194,6 @@ public final class MobRenderer implements Disposable {
         float drawY = mob.y - SIZE / 2f;
 
         if (facing == Facing.LEFT) {
-            // Draw mirrored horizontally so east-facing side sprites face west
             batch.draw(region, drawX + SIZE, drawY, -SIZE, SIZE);
         } else {
             batch.draw(region, drawX, drawY, SIZE, SIZE);
@@ -204,8 +236,14 @@ public final class MobRenderer implements Disposable {
         if (frames.length == 0 || frames[0].length == 0) {
             return null;
         }
-        int row = clampedRow(rowForStateAndFacing(rawState, facing), frames.length);
-        int frame = (int) (System.currentTimeMillis() / 120L % frames[row].length);
+        String state = rawState == null ? "IDLE" : rawState;
+        int row = clampedRow(rowForStateAndFacing(state, facing), frames.length);
+        int cols = frames[row].length;
+        if ("DEAD".equals(state)) {
+            return frames[row][cols - 1];
+        }
+        long frameDuration = "IDLE".equals(state) ? IDLE_FRAME_MS : ACTIVE_FRAME_MS;
+        int frame = (int) (System.currentTimeMillis() / frameDuration % cols);
         return frames[row][frame];
     }
 
@@ -213,7 +251,11 @@ public final class MobRenderer implements Disposable {
         String state = rawState == null ? "IDLE" : rawState;
         Facing dir = facing == null ? Facing.DOWN : facing;
         return switch (state) {
-            case "ATTACK" -> 12;
+            case "ATTACK" -> switch (dir) {
+                case DOWN -> 12;
+                case LEFT, RIGHT -> 13;
+                case UP -> 14;
+            };
             case "HURT" -> 14;
             case "DEAD" -> 15;
             case "CHASE", "WANDER", "RETURN", "FLEE" -> switch (dir) {

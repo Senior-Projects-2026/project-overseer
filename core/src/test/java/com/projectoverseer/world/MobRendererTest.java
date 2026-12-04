@@ -27,7 +27,11 @@ public class MobRendererTest {
         assertEquals(2, MobRenderer.rowForStateAndFacing("CHASE", MobRenderer.Facing.LEFT));
         assertEquals(2, MobRenderer.rowForStateAndFacing("WANDER", MobRenderer.Facing.RIGHT));
 
-        assertEquals(12, MobRenderer.rowForStateAndFacing("ATTACK", MobRenderer.Facing.LEFT));
+        assertEquals(12, MobRenderer.rowForStateAndFacing("ATTACK", MobRenderer.Facing.DOWN));
+        assertEquals(13, MobRenderer.rowForStateAndFacing("ATTACK", MobRenderer.Facing.LEFT));
+        assertEquals(13, MobRenderer.rowForStateAndFacing("ATTACK", MobRenderer.Facing.RIGHT));
+        assertEquals(14, MobRenderer.rowForStateAndFacing("ATTACK", MobRenderer.Facing.UP));
+
         assertEquals(14, MobRenderer.rowForStateAndFacing("HURT", MobRenderer.Facing.DOWN));
         assertEquals(15, MobRenderer.rowForStateAndFacing("DEAD", MobRenderer.Facing.DOWN));
     }

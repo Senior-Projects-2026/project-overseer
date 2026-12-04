@@ -37,6 +37,7 @@ import com.projectoverseer.shared.Network.AttackRequest;
 import com.projectoverseer.shared.Network.BerryBushUpdated;
 import com.projectoverseer.shared.Network.CampfireHit;
 import com.projectoverseer.shared.Network.CampfireRemoved;
+import com.projectoverseer.shared.Network.CampfireUpdated;
 import com.projectoverseer.shared.Network.CollectBerryBush;
 import com.projectoverseer.shared.Network.ConsumeItemRequest;
 import com.projectoverseer.shared.Network.CraftRequest;
@@ -60,9 +61,8 @@ import com.projectoverseer.shared.Network.RockRemoved;
 import com.projectoverseer.shared.Network.TimeSync;
 import com.projectoverseer.shared.Network.TreeHit;
 import com.projectoverseer.shared.Network.TreeRemoved;
-import com.projectoverseer.shared.Network.Welcome;
 import com.projectoverseer.shared.Network.WeatherSync;
-import com.projectoverseer.shared.Network.CampfireUpdated;
+import com.projectoverseer.shared.Network.Welcome;
 import com.projectoverseer.shared.world.*;
 import com.projectoverseer.shared.world.generation.WorldGenerator;
 import com.projectoverseer.ui.CraftingMenu;
@@ -449,8 +449,7 @@ public class Main extends ApplicationAdapter {
                         client.close();
                         showMenu(connectionError);
                     });
-                }
-                else if (object instanceof WeatherSync sync) {
+                } else if (object instanceof WeatherSync sync) {
                     Gdx.app.postRunnable(() -> {
                         currentWeather = sync.weatherType;
                     });
@@ -512,6 +511,9 @@ public class Main extends ApplicationAdapter {
         extinguishedCampfires.clear();
         currentWeather = WeatherType.CLEAR;
         mobs.clear();
+        if (mobRenderer != null) {
+            mobRenderer.clearTracked();
+        }
         gameState = GameState.CONNECTING;
         connectionError = null;
         chunks = List.of();
@@ -565,6 +567,12 @@ public class Main extends ApplicationAdapter {
             chatUI.close();
             chatUI.clearHistory();
         }
+
+        mobs.clear();
+        if (mobRenderer != null) {
+            mobRenderer.clearTracked();
+        }
+
         isConnected = false;
         gameState = GameState.MENU;
         menu.show(status);
@@ -964,7 +972,6 @@ public class Main extends ApplicationAdapter {
         for (Player other : otherPlayers.values()) other.dispose();
         otherPlayers.clear();
         movementRevisions.clear();
-
     }
 
     private void applyMobSync(MobSync sync) {
@@ -978,6 +985,9 @@ public class Main extends ApplicationAdapter {
             mobs.put(mob.id, mob);
         }
         mobs.keySet().removeIf(id -> !activeIds.contains(id));
+        if (mobRenderer != null) {
+            mobRenderer.retainIds(activeIds);
+        }
     }
 
     /**
