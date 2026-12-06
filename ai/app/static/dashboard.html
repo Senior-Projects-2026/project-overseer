@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Overseer — Live Telemetry Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #0d1117;
+            --panel: #161b22;
+            --border: #30363d;
+            --text: #e6edf3;
+            --muted: #8b949e;
+            --accent: #58a6ff;
+            --green: #3fb950;
+            --yellow: #d29922;
+            --orange: #db6d28;
+            --red: #f85149;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            padding: 20px 24px;
+            line-height: 1.45;
+        }
+
+        header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 20px;
+        }
+
+        .title-group h1 {
+            font-size: 1.35rem;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+        }
+
+        .title-group p {
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 11px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            background: var(--panel);
+            border: 1px solid var(--border);
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--muted);
+        }
+
+        .dot.live {
+            background: var(--green);
+            box-shadow: 0 0 8px var(--green);
+        }
+
+        button {
+            background: var(--panel);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            cursor: pointer;
+        }
+
+        button:hover { border-color: var(--accent); }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px 16px;
+        }
+
+        .kpi-label {
+            font-size: 0.78rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+
+        .kpi-value {
+            font-size: 1.65rem;
+            font-weight: 700;
+        }
+
+        .kpi-sub {
+            font-size: 0.8rem;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .band-low { background: rgba(63, 185, 80, 0.18); color: var(--green); }
+        .band-moderate { background: rgba(88, 166, 255, 0.18); color: var(--accent); }
+        .band-high { background: rgba(210, 153, 34, 0.2); color: var(--yellow); }
+        .band-extreme { background: rgba(248, 81, 73, 0.2); color: var(--red); }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .chart-card h2, .log-card h2 {
+            font-size: 0.95rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: var(--text);
+        }
+
+        .chart-wrap {
+            position: relative;
+            height: 230px;
+            width: 100%;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+            max-height: 320px;
+            overflow-y: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.83rem;
+        }
+
+        th, td {
+            text-align: left;
+            padding: 9px 10px;
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        th {
+            position: sticky;
+            top: 0;
+            background: var(--panel);
+            color: var(--muted);
+            font-weight: 600;
+            font-size: 0.76rem;
+            text-transform: uppercase;
+        }
+
+        .reason-tag {
+            display: inline-block;
+            background: #21262d;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 1px 6px;
+            margin-right: 4px;
+            font-size: 0.74rem;
+            color: var(--accent);
+        }
+
+        .empty-state {
+            text-align: center;
+            color: var(--muted);
+            padding: 28px 12px;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+<header>
+    <div class="title-group">
+        <h1>Project Overseer — AI Director Live Dashboard</h1>
+        <p id="matchMeta">Waiting for telemetry from Java game server...</p>
+    </div>
+    <div class="controls">
+      <span class="status-pill">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">Polling (2s)</span>
+      </span>
+        <button id="pauseBtn" type="button">Pause</button>
+        <button id="clearBtn" type="button">Clear History</button>
+    </div>
+</header>
+
+<section class="kpi-grid">
+    <div class="card">
+        <div class="kpi-label">Difficulty Score</div>
+        <div class="kpi-value" id="kpiDifficulty">—</div>
+        <div class="kpi-sub" id="kpiDifficultyBand">No evaluations yet</div>
+    </div>
+    <div class="card">
+        <div class="kpi-label">Player Stress Index</div>
+        <div class="kpi-value" id="kpiStress">—</div>
+        <div class="kpi-sub" id="kpiHealthSub">Avg Health: — | Deaths (5m): —</div>
+    </div>
+    <div class="card">
+        <div class="kpi-label">Active Entities</div>
+        <div class="kpi-value" id="kpiEntities">—</div>
+        <div class="kpi-sub" id="kpiEntitiesSub">Players: — | Enemies: —</div>
+    </div>
+    <div class="card">
+        <div class="kpi-label">Spawn Recommendation</div>
+        <div class="kpi-value" id="kpiSpawn">—</div>
+        <div class="kpi-sub" id="kpiSpawnSub">Interval: — | Max Alive: —</div>
+    </div>
+</section>
+
+<section class="charts-grid">
+    <div class="card chart-card">
+        <h2>Difficulty Score &amp; Player Stress</h2>
+        <div class="chart-wrap"><canvas id="stressChart"></canvas></div>
+    </div>
+    <div class="card chart-card">
+        <h2>Active Entities &amp; Player Health</h2>
+        <div class="chart-wrap"><canvas id="entitiesChart"></canvas></div>
+    </div>
+    <div class="card chart-card">
+        <h2>World Pressure &amp; Server Load</h2>
+        <div class="chart-wrap"><canvas id="perfChart"></canvas></div>
+    </div>
+</section>
+
+<section class="card log-card">
+    <h2>Overseer Decision Log</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr>
+                <th>Time</th>
+                <th>Tick</th>
+                <th>Day / Phase</th>
+                <th>Stress</th>
+                <th>Difficulty</th>
+                <th>Spawn</th>
+                <th>Interval</th>
+                <th>Max Alive</th>
+                <th>Reason Codes</th>
+            </tr>
+            </thead>
+            <tbody id="decisionLogBody">
+            <tr><td colspan="9" class="empty-state">No decisions logged yet. Start the Java server to stream telemetry.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<script>
+    let paused = false;
+    let stressChart = null;
+    let entitiesChart = null;
+    let perfChart = null;
+
+    function buildCharts() {
+        if (typeof Chart === "undefined") return;
+
+        const commonOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+                legend: { labels: { color: "#e6edf3", boxWidth: 12, font: { size: 11 } } }
+            },
+            scales: {
+                x: { ticks: { color: "#8b949e", maxTicksLimit: 8 }, grid: { color: "#21262d" } },
+                y: { ticks: { color: "#8b949e" }, grid: { color: "#21262d" }, beginAtZero: true }
+            }
+        };
+
+        stressChart = new Chart(document.getElementById("stressChart"), {
+            type: "line",
+            data: {
+                labels: [],
+                datasets: [
+                    { label: "Difficulty Score", data: [], borderColor: "#58a6ff", backgroundColor: "rgba(88,166,255,0.15)", tension: 0.25, fill: true },
+                    { label: "Player Stress", data: [], borderColor: "#f85149", backgroundColor: "rgba(248,81,73,0.12)", tension: 0.25, fill: true }
+                ]
+            },
+            options: {
+                ...commonOptions,
+                scales: { ...commonOptions.scales, y: { ...commonOptions.scales.y, max: 1 } }
+            }
+        });
+
+        entitiesChart = new Chart(document.getElementById("entitiesChart"), {
+            type: "line",
+            data: {
+                labels: [],
+                datasets: [
+                    { label: "Enemies Alive", data: [], borderColor: "#db6d28", tension: 0.25 },
+                    { label: "Players Alive", data: [], borderColor: "#3fb950", tension: 0.25 },
+                    { label: "Avg Health (%)", data: [], borderColor: "#a371f7", tension: 0.25 }
+                ]
+            },
+            options: commonOptions
+        });
+
+        perfChart = new Chart(document.getElementById("perfChart"), {
+            type: "line",
+            data: {
+                labels: [],
+                datasets: [
+                    { label: "World Pressure", data: [], borderColor: "#d29922", tension: 0.25 },
+                    { label: "Server Load", data: [], borderColor: "#79c0ff", tension: 0.25 }
+                ]
+            },
+            options: {
+                ...commonOptions,
+                scales: { ...commonOptions.scales, y: { ...commonOptions.scales.y, max: 1.8 } }
+            }
+        });
+    }
+
+    function updateUI(payload) {
+        const history = payload.history || [];
+        const latest = payload.latest;
+        const dot = document.getElementById("statusDot");
+        const statusText = document.getElementById("statusText");
+
+        if (!latest) {
+            dot.classList.remove("live");
+            statusText.textContent = paused ? "Paused" : "Waiting for data";
+            document.getElementById("matchMeta").textContent = "Waiting for telemetry from Java game server...";
+            document.getElementById("kpiDifficulty").textContent = "—";
+            document.getElementById("kpiDifficultyBand").textContent = "No evaluations yet";
+            document.getElementById("kpiStress").textContent = "—";
+            document.getElementById("kpiHealthSub").textContent = "Avg Health: — | Deaths (5m): —";
+            document.getElementById("kpiEntities").textContent = "—";
+            document.getElementById("kpiEntitiesSub").textContent = "Players: — | Enemies: —";
+            document.getElementById("kpiSpawn").textContent = "—";
+            document.getElementById("kpiSpawnSub").textContent = "Interval: — | Max Alive: —";
+            document.getElementById("decisionLogBody").innerHTML =
+                '<tr><td colspan="9" class="empty-state">No decisions logged yet. Start the Java server to stream telemetry.</td></tr>';
+        } else {
+            dot.classList.add("live");
+            statusText.textContent = paused ? "Paused" : `Live (${history.length} ticks)`;
+
+            const t = latest.telemetry;
+            const d = latest.decision;
+            const band = d.difficulty.band;
+
+            document.getElementById("matchMeta").textContent =
+                `Match: ${t.match_id} | Day ${t.world.day} (${t.world.phase.toUpperCase()}) | Tick #${t.tick} | Tick Time: ${t.performance.server_tick_ms.toFixed(1)} ms`;
+
+            document.getElementById("kpiDifficulty").textContent = d.difficulty.score.toFixed(3);
+            document.getElementById("kpiDifficultyBand").innerHTML =
+                `Band: <span class="badge band-${band}">${band}</span>`;
+
+            document.getElementById("kpiStress").textContent = `${Math.round(latest.player_stress * 100)}%`;
+            document.getElementById("kpiHealthSub").textContent =
+                `Avg Health: ${t.players.average_health.toFixed(0)}% | Deaths (5m): ${t.players.deaths_last_5_minutes}`;
+
+            const totalActive = t.players.alive + t.enemies.alive;
+            document.getElementById("kpiEntities").textContent = totalActive;
+            document.getElementById("kpiEntitiesSub").textContent =
+                `Players: ${t.players.alive} | Enemies: ${t.enemies.alive} (Kills 5m: ${t.enemies.killed_last_5_minutes})`;
+
+            document.getElementById("kpiSpawn").textContent = d.spawn.enabled
+                ? `+${d.spawn.recommended_count} mobs`
+                : "SUPPRESSED";
+            document.getElementById("kpiSpawnSub").textContent =
+                `Interval: ${d.spawn.interval_seconds}s | Max Alive: ${d.spawn.max_alive}`;
+
+            const rowsHtml = history.slice().reverse().map(item => {
+                const it = item.telemetry;
+                const id = item.decision;
+                const reasons = (id.reason_codes && id.reason_codes.length)
+                    ? id.reason_codes.map(code => `<span class="reason-tag">${code}</span>`).join("")
+                    : '<span style="color:#8b949e">NOMINAL</span>';
+                const spawnLabel = id.spawn.enabled ? `+${id.spawn.recommended_count}` : "OFF";
+                return `
+            <tr>
+              <td>${item.recorded_at}</td>
+              <td>#${it.tick}</td>
+              <td>Day ${it.world.day} · ${it.world.phase}</td>
+              <td>${Math.round(item.player_stress * 100)}%</td>
+              <td>${id.difficulty.score.toFixed(3)} <span class="badge band-${id.difficulty.band}">${id.difficulty.band}</span></td>
+              <td>${spawnLabel}</td>
+              <td>${id.spawn.interval_seconds}s</td>
+              <td>${id.spawn.max_alive}</td>
+              <td>${reasons}</td>
+            </tr>
+          `;
+            }).join("");
+            document.getElementById("decisionLogBody").innerHTML = rowsHtml;
+        }
+
+        if (stressChart && entitiesChart && perfChart) {
+            const labels = history.map(h => `T${h.telemetry.tick}`);
+
+            stressChart.data.labels = labels;
+            stressChart.data.datasets[0].data = history.map(h => h.decision.difficulty.score);
+            stressChart.data.datasets[1].data = history.map(h => h.player_stress);
+            stressChart.update();
+
+            entitiesChart.data.labels = labels;
+            entitiesChart.data.datasets[0].data = history.map(h => h.telemetry.enemies.alive);
+            entitiesChart.data.datasets[1].data = history.map(h => h.telemetry.players.alive);
+            entitiesChart.data.datasets[2].data = history.map(h => h.telemetry.players.average_health);
+            entitiesChart.update();
+
+            perfChart.data.labels = labels;
+            perfChart.data.datasets[0].data = history.map(h => h.world_pressure);
+            perfChart.data.datasets[1].data = history.map(h => h.telemetry.performance.server_load);
+            perfChart.update();
+        }
+    }
+
+    let eventSource = null;
+
+    function connectStream() {
+        if (eventSource) {
+            eventSource.close();
+        }
+        eventSource = new EventSource("/api/dashboard/stream");
+
+        eventSource.onmessage = (event) => {
+            if (paused) return;
+            const data = JSON.parse(event.data);
+            updateUI(data);
+        };
+
+        eventSource.onerror = () => {
+            document.getElementById("statusDot").classList.remove("live");
+            document.getElementById("statusText").textContent = "Reconnecting...";
+        };
+    }
+
+    document.getElementById("pauseBtn").addEventListener("click", async (e) => {
+        paused = !paused;
+        e.target.textContent = paused ? "Resume" : "Pause";
+        if (!paused) {
+            const res = await fetch("/api/dashboard?limit=60");
+            if (res.ok) updateUI(await res.json());
+        }
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", async () => {
+        await fetch("/api/dashboard/clear", { method: "POST" });
+    });
+
+    buildCharts();
+    connectStream();
+</script>
+</body>
+</html>
