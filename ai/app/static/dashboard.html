@@ -214,10 +214,10 @@
         <p id="matchMeta">Waiting for telemetry from Java game server...</p>
     </div>
     <div class="controls">
-      <span class="status-pill">
-        <span id="statusDot" class="dot"></span>
-        <span id="statusText">Polling (2s)</span>
-      </span>
+        <span class="status-pill">
+            <span id="statusDot" class="dot"></span>
+            <span id="statusText">Real-time SSE</span>
+        </span>
         <button id="pauseBtn" type="button">Pause</button>
         <button id="clearBtn" type="button">Clear History</button>
     </div>
@@ -287,9 +287,23 @@
 
 <script>
     let paused = false;
+    let lastTickSeen = null;
+    let lastReceivedAt = 0;
+    const STALE_TIMEOUT_MS = 10000;
+
     let stressChart = null;
     let entitiesChart = null;
     let perfChart = null;
+    let eventSource = null;
+
+    function checkStaleStatus() {
+        if (paused || lastReceivedAt === 0) return;
+        const ageMs = Date.now() - lastReceivedAt;
+        if (ageMs > STALE_TIMEOUT_MS) {
+            document.getElementById("statusDot").classList.remove("live");
+            document.getElementById("statusText").textContent = "Server offline (stale)";
+        }
+    }
 
     function buildCharts() {
         if (typeof Chart === "undefined") return;
@@ -359,6 +373,8 @@
         const statusText = document.getElementById("statusText");
 
         if (!latest) {
+            lastTickSeen = null;
+            lastReceivedAt = 0;
             dot.classList.remove("live");
             statusText.textContent = paused ? "Paused" : "Waiting for data";
             document.getElementById("matchMeta").textContent = "Waiting for telemetry from Java game server...";
@@ -373,8 +389,23 @@
             document.getElementById("decisionLogBody").innerHTML =
                 '<tr><td colspan="9" class="empty-state">No decisions logged yet. Start the Java server to stream telemetry.</td></tr>';
         } else {
-            dot.classList.add("live");
-            statusText.textContent = paused ? "Paused" : `Live (${history.length} ticks)`;
+            const currentTickKey = `${latest.telemetry.match_id}:${latest.telemetry.tick}:${latest.recorded_at}`;
+            if (currentTickKey !== lastTickSeen) {
+                lastTickSeen = currentTickKey;
+                lastReceivedAt = Date.now();
+            }
+
+            const isStale = lastReceivedAt > 0 && (Date.now() - lastReceivedAt) > STALE_TIMEOUT_MS;
+            if (paused) {
+                dot.classList.remove("live");
+                statusText.textContent = "Paused";
+            } else if (isStale) {
+                dot.classList.remove("live");
+                statusText.textContent = "Server offline (stale)";
+            } else {
+                dot.classList.add("live");
+                statusText.textContent = `Live (${history.length} ticks)`;
+            }
 
             const t = latest.telemetry;
             const d = latest.decision;
@@ -410,18 +441,18 @@
                     : '<span style="color:#8b949e">NOMINAL</span>';
                 const spawnLabel = id.spawn.enabled ? `+${id.spawn.recommended_count}` : "OFF";
                 return `
-            <tr>
-              <td>${item.recorded_at}</td>
-              <td>#${it.tick}</td>
-              <td>Day ${it.world.day} · ${it.world.phase}</td>
-              <td>${Math.round(item.player_stress * 100)}%</td>
-              <td>${id.difficulty.score.toFixed(3)} <span class="badge band-${id.difficulty.band}">${id.difficulty.band}</span></td>
-              <td>${spawnLabel}</td>
-              <td>${id.spawn.interval_seconds}s</td>
-              <td>${id.spawn.max_alive}</td>
-              <td>${reasons}</td>
-            </tr>
-          `;
+                    <tr>
+                        <td>${item.recorded_at}</td>
+                        <td>#${it.tick}</td>
+                        <td>Day ${it.world.day} · ${it.world.phase}</td>
+                        <td>${Math.round(item.player_stress * 100)}%</td>
+                        <td>${id.difficulty.score.toFixed(3)} <span class="badge band-${id.difficulty.band}">${id.difficulty.band}</span></td>
+                        <td>${spawnLabel}</td>
+                        <td>${id.spawn.interval_seconds}s</td>
+                        <td>${id.spawn.max_alive}</td>
+                        <td>${reasons}</td>
+                    </tr>
+                `;
             }).join("");
             document.getElementById("decisionLogBody").innerHTML = rowsHtml;
         }
@@ -447,8 +478,6 @@
         }
     }
 
-    let eventSource = null;
-
     function connectStream() {
         if (eventSource) {
             eventSource.close();
@@ -470,18 +499,24 @@
     document.getElementById("pauseBtn").addEventListener("click", async (e) => {
         paused = !paused;
         e.target.textContent = paused ? "Resume" : "Pause";
-        if (!paused) {
+        if (paused) {
+            document.getElementById("statusDot").classList.remove("live");
+            document.getElementById("statusText").textContent = "Paused";
+        } else {
             const res = await fetch("/api/dashboard?limit=60");
             if (res.ok) updateUI(await res.json());
         }
     });
 
     document.getElementById("clearBtn").addEventListener("click", async () => {
+        lastTickSeen = null;
+        lastReceivedAt = 0;
         await fetch("/api/dashboard/clear", { method: "POST" });
     });
 
     buildCharts();
     connectStream();
+    setInterval(checkStaleStatus, 2000);
 </script>
 </body>
 </html>
