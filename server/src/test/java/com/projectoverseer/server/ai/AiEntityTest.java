@@ -118,7 +118,7 @@ class AiEntityTest {
         run(entity, 100);
 
         assertEquals(100f, target.getHealth(), 0.001f);
-        assertEquals(EntityState.IDLE, entity.getCurrentState());
+        assertEquals(EntityState.DEAD, entity.getCurrentState());
     }
 
     // ---------------------------------------------------------------------

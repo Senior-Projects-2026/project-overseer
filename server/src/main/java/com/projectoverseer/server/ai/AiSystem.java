@@ -1,6 +1,8 @@
 package com.projectoverseer.server.ai;
 
 import com.projectoverseer.server.config.ServerConfig;
+import com.projectoverseer.shared.pathfinding.Pathfinder;
+import com.projectoverseer.shared.world.Chunk;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -20,7 +22,27 @@ public class AiSystem {
     private static final float SCAN_INTERVAL = ServerConfig.getFloat("ai.scan.interval", 0.3f);
 
     private final List<AiEntity> entities = new ArrayList<>();
+    private final Pathfinder pathfinder;
+    private final List<Chunk> chunks;
+    private final float tileSize;
     private float scanTimer;
+
+    /** Creates a system for generic, non-pathing AI entities. */
+    public AiSystem() {
+        pathfinder = null;
+        chunks = null;
+        tileSize = 0.0f;
+    }
+
+    /** Creates a system that can spawn A*-driven hostile wildlife. */
+    public AiSystem(Pathfinder pathfinder, List<Chunk> chunks, float tileSize) {
+        if (!Float.isFinite(tileSize) || tileSize <= 0.0f) {
+            throw new IllegalArgumentException("tileSize must be positive and finite");
+        }
+        this.pathfinder = java.util.Objects.requireNonNull(pathfinder, "pathfinder");
+        this.chunks = java.util.Objects.requireNonNull(chunks, "chunks");
+        this.tileSize = tileSize;
+    }
 
     public AiEntity spawn(String id, float x, float y, AiConfig config) {
         AiEntity entity = new AiEntity(id, x, y, config);
@@ -29,6 +51,15 @@ public class AiSystem {
     }
     public void addEntity(AiEntity entity) {
         entities.add(entity);
+    }
+
+    public AggressiveAiEntity spawnAggressive(String id, float x, float y, AggressiveMobType type) {
+        if (pathfinder == null) {
+            throw new IllegalStateException("Pathfinding configuration is required for aggressive mobs");
+        }
+        AggressiveAiEntity entity = new AggressiveAiEntity(id, x, y, type, pathfinder, chunks, tileSize);
+        entities.add(entity);
+        return entity;
     }
 
     public void update(float dt, Collection<? extends Targetable> players) {
