@@ -1046,7 +1046,6 @@ public class ServerLauncher {
             playerInventories,
             ServerLauncher::sendInventorySync
         );
-        boolean isNight = timeTimer > DAY_LENGTH_SECONDS * NIGHT_THRESHOLD;
 
         updateMobSpawning(delta, isNight);
         aiSystem.update(delta, aiPlayers.values());
