@@ -37,6 +37,8 @@ public final class GameHUD implements Disposable {
     private static final int HALF = 1;
     private static final int FULL = 2;
 
+
+
     private final Image[] itemImages =
         new Image[Inventory.SLOT_COUNT];
 
@@ -64,6 +66,11 @@ public final class GameHUD implements Disposable {
     private final Drawable campfireDrawable;
     private final Drawable woodenFenceDrawable;
     private final Drawable stoneWallDrawable;
+
+    private final Texture rawMeatTexture;
+    private final Drawable rawMeatDrawable;
+    private final Texture leatherTexture;
+    private final Drawable leatherDrawable;
 
     private static final int[] NUMBER_KEYS = {
         Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3,
@@ -113,7 +120,13 @@ public final class GameHUD implements Disposable {
 
         font = new BitmapFont();
         font.getData().setScale(ClientConfig.getFloat("ui.hud.font.scale", 0.65f));
+        this.rawMeatTexture = new Texture(Gdx.files.internal(Assets.ITEM_RAW_MEAT));
+        this.rawMeatTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        this.rawMeatDrawable = new TextureRegionDrawable(new TextureRegion(this.rawMeatTexture));
 
+        this.leatherTexture = new Texture(Gdx.files.internal(Assets.ITEM_LEATHER));
+        this.leatherTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        this.leatherDrawable = new TextureRegionDrawable(new TextureRegion(this.leatherTexture));
         heartIcons[EMPTY] = loadIcon(
             Assets.HUD_HEART_EMPTY, 0
         );
@@ -546,6 +559,14 @@ public final class GameHUD implements Disposable {
                     itemImages[i].setVisible(true);
                     itemLabels[i].setText("");
 
+                }else if ("raw_meat".equals(item.itemId())) {
+                    this.itemImages[i].setDrawable(this.rawMeatDrawable);
+                    this.itemImages[i].setVisible(true);
+                    this.itemLabels[i].setText("");
+                } else if ("leather".equals(item.itemId())) {
+                    this.itemImages[i].setDrawable(this.leatherDrawable);
+                    this.itemImages[i].setVisible(true);
+                    this.itemLabels[i].setText("");
                 } else {
 
                     itemImages[i].setDrawable(null);
@@ -646,6 +667,12 @@ public final class GameHUD implements Disposable {
         campfireTexture.dispose();
         woodenFenceTexture.dispose();
         stoneWallTexture.dispose();
+        if (this.rawMeatTexture != null) {
+            this.rawMeatTexture.dispose();
+        }
+        if (this.leatherTexture != null) {
+            this.leatherTexture.dispose();
+        }
     }
 
 }
