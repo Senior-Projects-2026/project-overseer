@@ -32,17 +32,26 @@ final class ResourceAppearance {
                 case 1 -> 16f;
                 default -> 21f;
             };
+        } else if (resource.type() == ResourceType.CAMPFIRE) {
+            width = 32f;
+            height = 128f;
         } else {
             width = 32f;
             height = 32f;
-        }
+        }        
 
         float centerX = ((float) resource.tileX() + 0.5f) * TileRenderer.TILE_SIZE;
         float groundY = ((float) resource.tileY() + 0.5f) * TileRenderer.TILE_SIZE;
 
+        float y = groundY - 4f;
+
+        if (resource.type() == ResourceType.CAMPFIRE) {
+            y = groundY - 48f;
+        }
+
         return new Placement(
             centerX - width / 2f,
-            groundY - 4f,
+            y,
             width,
             height,
             groundY

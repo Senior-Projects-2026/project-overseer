@@ -158,6 +158,42 @@ public enum EntityState implements State<AiEntity> {
         }
     },
 
+    /** A short interruption gives combat feedback without allowing a stunned mob to attack. */
+    HURT {
+        @Override
+        public void enter(AiEntity entity) {
+            entity.setStateTimer(0.15f);
+        }
+
+        @Override
+        public void update(AiEntity entity) {
+            entity.decrementStateTimer();
+            if (entity.getStateTimer() <= 0.0f) {
+                entity.getStateMachine().changeState(
+                    entity.hasValidTarget() ? CHASE : IDLE
+                );
+            }
+        }
+
+        @Override
+        public void exit(AiEntity entity) {
+            entity.setStateTimer(0.0f);
+        }
+    },
+
+    /** Terminal state; AiSystem removes the entity from AI and combat registries. */
+    DEAD {
+        @Override
+        public void enter(AiEntity entity) {
+            entity.setTargetEntity(null);
+            entity.setStateTimer(0.0f);
+        }
+        @Override
+        public void update(AiEntity entity) {
+            // Dead entities are removed by AiSystem; they never resume behavior.
+        }
+    },
+
     FLEE {
         @Override
         public void enter(AiEntity entity) {

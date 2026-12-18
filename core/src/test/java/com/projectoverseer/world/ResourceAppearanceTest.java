@@ -70,4 +70,17 @@ public class ResourceAppearanceTest {
         assertEquals(-16f, placement.x() + placement.width() / 2, 0f);
         assertEquals(-48f, placement.groundY(), 0f);
     }
+
+    @Test
+    public void campfireUsesTallPlacement() {
+        var placement = ResourceAppearance.placement(
+            new WorldResource(ResourceType.CAMPFIRE, 7, 6)
+        );
+
+        assertEquals(32f, placement.width(), 0f);
+        assertEquals(128f, placement.height(), 0f);
+        assertEquals(240f, placement.x() + placement.width() / 2f, 0f);
+        assertEquals(208f, placement.groundY(), 0f);
+        assertEquals(160f, placement.y(), 0f);
+    }
 }

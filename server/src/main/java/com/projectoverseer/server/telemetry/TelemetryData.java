@@ -27,6 +27,7 @@ public class TelemetryData {
         public int day;
         public float elapsed_seconds;
         public String phase; // "day" or "night"
+        public String weather;
     }
 
     public static class PerformanceTelemetry {

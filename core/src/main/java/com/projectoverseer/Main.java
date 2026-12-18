@@ -18,30 +18,41 @@ import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.Timer;
 import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.badlogic.gdx.InputAdapter;
+import com.badlogic.gdx.InputMultiplexer;
+
 import com.esotericsoftware.kryonet.Client;
 import com.esotericsoftware.kryonet.Connection;
 import com.esotericsoftware.kryonet.Listener;
+
 import com.projectoverseer.config.ClientConfig;
 import com.projectoverseer.entities.Player;
 import com.projectoverseer.environment.DayNightRenderer;
+import com.projectoverseer.environment.WeatherRenderer;
 import com.projectoverseer.gameplay.Inventory;
 import com.projectoverseer.gameplay.ItemStack;
 import com.projectoverseer.shared.Network;
 import com.projectoverseer.shared.Network.AttackAccepted;
 import com.projectoverseer.shared.Network.AttackRequest;
 import com.projectoverseer.shared.Network.BerryBushUpdated;
+import com.projectoverseer.shared.Network.CampfireHit;
+import com.projectoverseer.shared.Network.CampfireRemoved;
+import com.projectoverseer.shared.Network.CampfireUpdated;
 import com.projectoverseer.shared.Network.CollectBerryBush;
 import com.projectoverseer.shared.Network.ConsumeItemRequest;
 import com.projectoverseer.shared.Network.CraftRequest;
 import com.projectoverseer.shared.Network.CraftResult;
 import com.projectoverseer.shared.Network.GameEnd;
 import com.projectoverseer.shared.Network.InventorySync;
+import com.projectoverseer.shared.Network.MobSnapshot;
+import com.projectoverseer.shared.Network.MobSync;
 import com.projectoverseer.shared.Network.Ping;
 import com.projectoverseer.shared.Network.PlayerHealth;
 import com.projectoverseer.shared.Network.PlayerHunger;
 import com.projectoverseer.shared.Network.PlayerLeft;
 import com.projectoverseer.shared.Network.PlayerPosition;
 import com.projectoverseer.shared.Network.PositionUpdate;
+import com.projectoverseer.shared.Network.PunchCampfire;
 import com.projectoverseer.shared.Network.PunchRock;
 import com.projectoverseer.shared.Network.PunchTree;
 import com.projectoverseer.shared.Network.RespawnRequest;
@@ -50,22 +61,27 @@ import com.projectoverseer.shared.Network.RockRemoved;
 import com.projectoverseer.shared.Network.TimeSync;
 import com.projectoverseer.shared.Network.TreeHit;
 import com.projectoverseer.shared.Network.TreeRemoved;
+import com.projectoverseer.shared.Network.WeatherSync;
 import com.projectoverseer.shared.Network.Welcome;
-import com.projectoverseer.shared.world.Chunk;
-import com.projectoverseer.shared.world.ChunkManager;
-import com.projectoverseer.shared.world.ResourceGatheringRules;
-import com.projectoverseer.shared.world.ResourceType;
-import com.projectoverseer.shared.world.WorldResource;
+import com.projectoverseer.shared.world.*;
 import com.projectoverseer.shared.world.generation.WorldGenerator;
 import com.projectoverseer.ui.CraftingMenu;
 import com.projectoverseer.ui.GameHUD;
 import com.projectoverseer.ui.MainMenu;
 import com.projectoverseer.ui.RespawnScreen;
 import com.projectoverseer.world.TileRenderer;
+import com.projectoverseer.world.MobRenderer;
 import com.projectoverseer.world.WorldObjectRenderer;
+import com.projectoverseer.shared.chat.ChatMessage;
+import com.projectoverseer.ui.ChatUI;
+import com.projectoverseer.shared.player.JoinRequest;
+import com.projectoverseer.shared.player.JoinRejected;
+import com.projectoverseer.shared.player.PlayerName;
 
 
-/** {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms. */
+/**
+ * {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms.
+ */
 public class Main extends ApplicationAdapter {
     private enum GameState {
         MENU,
@@ -91,8 +107,10 @@ public class Main extends ApplicationAdapter {
     private Player player;
     private final Map<Integer, Player> otherPlayers = new HashMap<>();
     private final Map<Integer, Long> movementRevisions = new HashMap<>();
+    private final Map<String, MobSnapshot> mobs = new HashMap<>();
     private TileRenderer tileRenderer;
     private WorldObjectRenderer worldObjectRenderer;
+    private MobRenderer mobRenderer;
 
     private ChunkManager chunkManager;
     private static final int CHUNK_LOAD_RADIUS = ClientConfig.getInt("world.chunk.load.radius", 2);
@@ -103,6 +121,8 @@ public class Main extends ApplicationAdapter {
 
     private GameHUD hud;
     private CraftingMenu craftingMenu;
+    private ChatUI chatUI;
+    private InputMultiplexer gameplayInput;
 
     private volatile boolean isConnected;
     private volatile int playerId = -1;
@@ -115,6 +135,10 @@ public class Main extends ApplicationAdapter {
 
     private final Set<Long> destroyedResources = new HashSet<>();
     private final Set<Long> depletedBerryBushes = new HashSet<>();
+    private final Set<Long> extinguishedCampfires = new HashSet<>();
+
+    private volatile WeatherType currentWeather = WeatherType.CLEAR;
+    private WeatherRenderer weatherRenderer;
 
     @Override
     public void create() {
@@ -125,8 +149,10 @@ public class Main extends ApplicationAdapter {
         viewport = new FitViewport(camWidth, camHeight, camera);
         tileRenderer = new TileRenderer();
         worldObjectRenderer = new WorldObjectRenderer();
+        mobRenderer = new MobRenderer();
         chunks = List.of();
         dayNightRenderer = new DayNightRenderer();
+        weatherRenderer = new WeatherRenderer();
 
         createClient();
 
@@ -143,6 +169,34 @@ public class Main extends ApplicationAdapter {
                 }
             }
         );
+        chatUI = new ChatUI(
+            hud.getStage(),
+            text -> {
+                if (isConnected && gameState == GameState.PLAYING) {
+                    client.sendTCP(new ChatMessage(text));
+                }
+            }
+        );
+
+        gameplayInput = new InputMultiplexer(
+            new InputAdapter() {
+                @Override
+                public boolean keyTyped(char character) {
+                    if (character == '/'
+                        && gameState == GameState.PLAYING
+                        && !craftingMenu.isOpen()
+                        && !chatUI.isTyping()) {
+
+                        chatUI.open();
+                        return true;
+                    }
+
+                    return false;
+                }
+            },
+            hud.getStage()
+        );
+
 
         menu = new MainMenu(this::connectToServer);
         menu.show("Choose Play to connect to the server.");
@@ -203,6 +257,10 @@ public class Main extends ApplicationAdapter {
                         movementRevisions.remove(leftId);
                         if (removed != null) removed.dispose();
                     });
+                } else if (object instanceof MobSync sync) {
+                    if (sync.mobs != null) {
+                        Gdx.app.postRunnable(() -> applyMobSync(sync));
+                    }
                 } else if (object instanceof TimeSync) {
                     TimeSync sync = (TimeSync) object;
                     currentDay = sync.currentDay;
@@ -214,15 +272,13 @@ public class Main extends ApplicationAdapter {
                             gameState = GameState.VICTORY;
                         });
                     }
-                }
-                else if (object instanceof TreeRemoved removed) {
+                } else if (object instanceof TreeRemoved removed) {
                     int tileX = removed.tileX;
                     int tileY = removed.tileY;
                     Gdx.app.postRunnable(() -> {
                         removeTreeFromWorld(tileX, tileY);
                     });
-                }
-                else if (object instanceof TreeHit hit) {
+                } else if (object instanceof TreeHit hit) {
 
                     Gdx.app.postRunnable(() -> {
                         worldObjectRenderer.triggerResourceShake(
@@ -231,9 +287,7 @@ public class Main extends ApplicationAdapter {
                         );
                         worldObjectRenderer.triggerImpact(hit.tileX, hit.tileY, true);
                     });
-                }
-
-                else if (object instanceof RockHit hit) {
+                } else if (object instanceof RockHit hit) {
 
                     Gdx.app.postRunnable(() -> {
                         worldObjectRenderer.triggerResourceShake(
@@ -252,8 +306,7 @@ public class Main extends ApplicationAdapter {
                         );
                     });
 
-                }
-                else if (object instanceof BerryBushUpdated updated) {
+                } else if (object instanceof BerryBushUpdated updated) {
                     Gdx.app.postRunnable(() -> {
                         if (updated.count == 0) {
                             depletedBerryBushes.add(
@@ -267,8 +320,21 @@ public class Main extends ApplicationAdapter {
                             updated.count
                         );
                     });
-                }
-                else if (object instanceof PlayerHealth health) {
+                } else if (object instanceof CampfireHit hit) {
+                    Gdx.app.postRunnable(() -> {
+                        worldObjectRenderer.triggerResourceShake(
+                            hit.tileX,
+                            hit.tileY
+                        );
+                    });
+                } else if (object instanceof CampfireRemoved removed) {
+                    Gdx.app.postRunnable(() -> {
+                        removeCampfireFromWorld(
+                            removed.tileX,
+                            removed.tileY
+                        );
+                    });
+                } else if (object instanceof PlayerHealth health) {
                     Gdx.app.postRunnable(() -> {
                         if (health.playerId != playerId || !isConnected) return;
                         int previousHealth = player.getStats().getHealth();
@@ -285,25 +351,26 @@ public class Main extends ApplicationAdapter {
                             player.setRemoteState(health.x, health.y, player.getDirection(), false);
                             gameState = GameState.DEAD;
                             craftingMenu.hide();
+                            chatUI.close();
                             respawnScreen.show();
                             Gdx.app.log("Combat", "Player died. Waiting for respawn.");
                         } else if (health.health > 0 && gameState == GameState.DEAD) {
                             player.setRemoteState(health.x, health.y, player.getDirection(), false);
                             gameState = GameState.PLAYING;
                             respawnScreen.hide();
-                            Gdx.input.setInputProcessor(hud.getStage());
+                            Gdx.input.setInputProcessor(gameplayInput);
                             Gdx.app.log("Combat", "Player respawned.");
                         }
                     });
-                    }else if (object instanceof PlayerHunger hunger) {
-                        Gdx.app.postRunnable(() -> {
-                            if (hunger.playerId != playerId || !isConnected) return;
+                } else if (object instanceof PlayerHunger hunger) {
+                    Gdx.app.postRunnable(() -> {
+                        if (hunger.playerId != playerId || !isConnected) return;
 
-                            player.getStats().setHunger(Math.round(hunger.hunger));
+                        player.getStats().setHunger(Math.round(hunger.hunger));
 
-                            Gdx.app.log("Survival", "Hunger depleted: " + hunger.hunger);
-                        });
-                    }else if (object instanceof AttackAccepted attack) {
+                        Gdx.app.log("Survival", "Hunger depleted: " + hunger.hunger);
+                    });
+                } else if (object instanceof AttackAccepted attack) {
                     Gdx.app.postRunnable(() -> {
                         Player attacker;
                         if (attack.playerId == playerId) {
@@ -316,8 +383,7 @@ public class Main extends ApplicationAdapter {
                         }
                         attacker.triggerAttack(attack.itemId);
                     });
-                }
-                else if (object instanceof InventorySync sync) {
+                } else if (object instanceof InventorySync sync) {
 
                     if (sync.itemIds == null
                         || sync.quantities == null
@@ -357,9 +423,7 @@ public class Main extends ApplicationAdapter {
                         }
                         craftingMenu.refresh();
                     });
-                }
-
-                else if (object instanceof CraftResult result) {
+                } else if (object instanceof CraftResult result) {
                     if (result.success) {
                         System.out.println(
                             "CLIENT: Crafted " + result.itemId
@@ -369,10 +433,51 @@ public class Main extends ApplicationAdapter {
                             "CLIENT: Craft failed for " + result.itemId
                         );
                     }
+                } else if (object instanceof ChatMessage message) {
+                    String senderName = message.playerName;
+                    String text = message.text;
+
+                    Gdx.app.postRunnable(() -> {
+                        if (!connection.isConnected() || !isConnected) {
+                            return;
+                        }
+
+                        chatUI.addMessage(senderName, text);
+                    });
+                } else if (object instanceof JoinRejected rejected) {
+                    String reason = rejected.reason;
+
+                    Gdx.app.postRunnable(() -> {
+                        if (gameState != GameState.CONNECTING) {
+                            return;
+                        }
+
+                        connectionError = reason == null || reason.isBlank()
+                            ? "Player name was rejected."
+                            : reason;
+
+                        client.close();
+                        showMenu(connectionError);
+                    });
+                } else if (object instanceof WeatherSync sync) {
+                    Gdx.app.postRunnable(() -> {
+                        currentWeather = sync.weatherType;
+                    });
+                } else if (object instanceof CampfireUpdated updated) {
+                    Gdx.app.postRunnable(() -> {
+                        long key = resourceKey(updated.tileX, updated.tileY);
+                        if (updated.count == 0) {
+                            extinguishedCampfires.add(key);
+                        } else {
+                            extinguishedCampfires.remove(key);
+                        }
+                        updateCampfireInWorld(
+                            updated.tileX,
+                            updated.tileY,
+                            updated.count
+                        );
+                    });
                 }
-
-
-
             }
 
             @Override
@@ -405,8 +510,20 @@ public class Main extends ApplicationAdapter {
         if (gameState == GameState.CONNECTING || isConnected) {
             return;
         }
+        String selectedName = menu.getPlayerName();
+
+        if (!PlayerName.isValid(selectedName)) {
+            menu.show("Please enter a valid player name.");
+            return;
+        }
         destroyedResources.clear();
         depletedBerryBushes.clear();
+        extinguishedCampfires.clear();
+        currentWeather = WeatherType.CLEAR;
+        mobs.clear();
+        if (mobRenderer != null) {
+            mobRenderer.clearTracked();
+        }
         gameState = GameState.CONNECTING;
         connectionError = null;
         chunks = List.of();
@@ -433,7 +550,7 @@ public class Main extends ApplicationAdapter {
         new Thread(() -> {
             try {
                 client.connect(connectTimeoutMs, host, tcpPort, udpPort);
-
+                client.sendTCP(new JoinRequest(selectedName));
                 Ping myPing = new Ping();
                 myPing.message = "Hello Server, I am a new client!";
                 client.sendTCP(myPing);
@@ -448,10 +565,24 @@ public class Main extends ApplicationAdapter {
     }
 
     private void showMenu(String status) {
-        if (craftingMenu != null) {
+        if (welcomeTimeout != null) {
             welcomeTimeout.cancel();
+        }
+
+        if (craftingMenu != null) {
             craftingMenu.hide();
         }
+
+        if (chatUI != null) {
+            chatUI.close();
+            chatUI.clearHistory();
+        }
+
+        mobs.clear();
+        if (mobRenderer != null) {
+            mobRenderer.clearTracked();
+        }
+
         isConnected = false;
         gameState = GameState.MENU;
         menu.show(status);
@@ -483,11 +614,10 @@ public class Main extends ApplicationAdapter {
         positionUpdateTimer = 0f;
         menu.hide();
         gameState = GameState.PLAYING;
-        Gdx.input.setInputProcessor(hud.getStage());
+        Gdx.input.setInputProcessor(gameplayInput);
         System.out.println("CLIENT: World seed " + welcome.worldSeed + ", generator version "
             + welcome.generatorVersion + ", chunks " + chunks.size());
     }
-
 
 
     private void handlePrimaryAction() {
@@ -495,7 +625,8 @@ public class Main extends ApplicationAdapter {
             || player.getStats().getHealth() == 0
             || !isConnected
             || craftingMenu.isOpen()
-            || !Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
+            || !Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)
+            || chatUI.isTyping()) {
             return;
         }
 
@@ -568,6 +699,12 @@ public class Main extends ApplicationAdapter {
                 resource.tileX(),
                 resource.tileY()
             ));
+        } else if (resource.type() == ResourceType.CAMPFIRE) {
+            client.sendTCP(new PunchCampfire(
+                resource.tileX(),
+                resource.tileY(),
+                player.getInventory().getSelectedSlot()
+            ));
         }
     }
 
@@ -576,7 +713,8 @@ public class Main extends ApplicationAdapter {
             || player.getStats().getHealth() == 0
             || !isConnected
             || craftingMenu.isOpen()
-            || !Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
+            || !Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)
+            || chatUI.isTyping()) {
             return;
         }
 
@@ -598,7 +736,10 @@ public class Main extends ApplicationAdapter {
             return;
         }
 
-        if (Gdx.input.isKeyJustPressed(Input.Keys.C)) {
+        if (gameState == GameState.PLAYING
+            && !chatUI.isTyping()
+            && Gdx.input.isKeyJustPressed(Input.Keys.C)) {
+
             craftingMenu.toggle();
         }
 
@@ -606,8 +747,9 @@ public class Main extends ApplicationAdapter {
             respawnScreen.render(Gdx.graphics.getDeltaTime());
             return;
         }
-
-        player.update(chunks);
+        boolean allowGameplayInput =
+            !chatUI.isTyping() && !craftingMenu.isOpen();
+        player.update(chunks, allowGameplayInput);
         updateLoadedChunks();
 
         if (isConnected) {
@@ -683,11 +825,18 @@ public class Main extends ApplicationAdapter {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         tileRenderer.render(batch, chunks, camera);
-        worldObjectRenderer.render(batch, chunks, camera, player, otherPlayers.values());
+        worldObjectRenderer.render(batch, chunks, camera, player, otherPlayers.values(), mobs.values(), mobRenderer);
         worldObjectRenderer.renderImpacts(batch, Gdx.graphics.getDeltaTime());
         batch.end();
 
-        hud.render(Gdx.graphics.getDeltaTime());
+        // Weather
+        weatherRenderer.update(currentWeather, Gdx.graphics.getDeltaTime());
+        weatherRenderer.render(camera, batch, isNight);
+
+        hud.render(
+            Gdx.graphics.getDeltaTime(),
+            allowGameplayInput
+        );
 
         dayNightRenderer.render(camera, batch, currentDay, isNight);
     }
@@ -709,26 +858,26 @@ public class Main extends ApplicationAdapter {
         }
     }
 
-private void removeTreeFromWorld(int tileX, int tileY) {
-    destroyedResources.add(resourceKey(tileX, tileY));
-    int chunkX = Chunk.chunkCoordinate(tileX);
-    int chunkY = Chunk.chunkCoordinate(tileY);
-    for (Chunk chunk : chunks) {
+    private void removeTreeFromWorld(int tileX, int tileY) {
+        destroyedResources.add(resourceKey(tileX, tileY));
+        int chunkX = Chunk.chunkCoordinate(tileX);
+        int chunkY = Chunk.chunkCoordinate(tileY);
+        for (Chunk chunk : chunks) {
             if (chunk.getChunkX() != chunkX
                 || chunk.getChunkY() != chunkY) {
-            continue;
-        }
-        int localX = Chunk.localCoordinate(tileX);
-        int localY = Chunk.localCoordinate(tileY);
+                continue;
+            }
+            int localX = Chunk.localCoordinate(tileX);
+            int localY = Chunk.localCoordinate(tileY);
             WorldResource resource =
                 chunk.getResource(localX, localY);
             if (resource != null
                 && resource.type() == ResourceType.TREE) {
-        chunk.removeResource(localX, localY);
+                chunk.removeResource(localX, localY);
             }
-        return;
+            return;
+        }
     }
-}
 
     private void removeRockFromWorld(int tileX, int tileY) {
         destroyedResources.add(resourceKey(tileX, tileY));
@@ -774,6 +923,50 @@ private void removeTreeFromWorld(int tileX, int tileY) {
         }
     }
 
+    private void removeCampfireFromWorld(int tileX, int tileY) {
+        long key = resourceKey(tileX, tileY);
+        destroyedResources.add(key);
+        extinguishedCampfires.remove(key);
+
+        int chunkX = Chunk.chunkCoordinate(tileX);
+        int chunkY = Chunk.chunkCoordinate(tileY);
+
+        for (Chunk chunk : chunks) {
+            if (chunk.getChunkX() != chunkX
+                || chunk.getChunkY() != chunkY) {
+                continue;
+            }
+
+            int localX = Chunk.localCoordinate(tileX);
+            int localY = Chunk.localCoordinate(tileY);
+
+            WorldResource resource = chunk.getResource(localX, localY);
+
+            if (resource != null
+                && resource.type() == ResourceType.CAMPFIRE) {
+                chunk.removeResource(localX, localY);
+            }
+            return;
+        }
+    }
+
+    private void updateCampfireInWorld(int tileX, int tileY, int count) {
+        int chunkX = Chunk.chunkCoordinate(tileX);
+        int chunkY = Chunk.chunkCoordinate(tileY);
+
+        for (Chunk chunk : chunks) {
+            if (chunk.getChunkX() != chunkX || chunk.getChunkY() != chunkY) {
+                continue;
+            }
+
+            int localX = Chunk.localCoordinate(tileX);
+            int localY = Chunk.localCoordinate(tileY);
+
+            chunk.setResource(localX, localY, ResourceType.CAMPFIRE, count);
+            return;
+        }
+    }
+
     @Override
     public void dispose() {
         if (welcomeTimeout != null) welcomeTimeout.cancel();
@@ -786,17 +979,35 @@ private void removeTreeFromWorld(int tileX, int tileY) {
         disposeOtherPlayers();
         if (tileRenderer != null) tileRenderer.dispose();
         if (worldObjectRenderer != null) worldObjectRenderer.dispose();
+        if (mobRenderer != null) mobRenderer.dispose();
         if (dayNightRenderer != null) dayNightRenderer.dispose();
         if (craftingMenu != null) craftingMenu.dispose();
+        if (chatUI != null) chatUI.dispose();
         if (hud != null) hud.dispose();
         if (respawnScreen != null) respawnScreen.dispose();
+        if (weatherRenderer != null) weatherRenderer.dispose();
     }
 
     private void disposeOtherPlayers() {
         for (Player other : otherPlayers.values()) other.dispose();
         otherPlayers.clear();
         movementRevisions.clear();
+    }
 
+    private void applyMobSync(MobSync sync) {
+        Set<String> activeIds = new HashSet<>();
+        for (MobSnapshot mob : sync.mobs) {
+            if (mob == null || mob.id == null || mob.id.isBlank() || mob.type == null
+                || !Float.isFinite(mob.x) || !Float.isFinite(mob.y)) {
+                continue;
+            }
+            activeIds.add(mob.id);
+            mobs.put(mob.id, mob);
+        }
+        mobs.keySet().removeIf(id -> !activeIds.contains(id));
+        if (mobRenderer != null) {
+            mobRenderer.retainIds(activeIds);
+        }
     }
 
     /**
@@ -841,6 +1052,9 @@ private void removeTreeFromWorld(int tileX, int tileY) {
                         ResourceType.BERRY_BUSH,
                         0
                     );
+                } else if (resource.type() == ResourceType.CAMPFIRE
+                    && extinguishedCampfires.contains(key)) {
+                    chunk.setResource(localX, localY, ResourceType.CAMPFIRE, 0);
                 }
             }
         }

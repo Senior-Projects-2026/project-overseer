@@ -1,5 +1,6 @@
-
 package com.projectoverseer.ui;
+
+import java.util.function.Consumer;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
@@ -7,22 +8,20 @@ import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
+import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.scenes.scene2d.utils.Drawable;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
-import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.utils.Disposable;
-
 import com.projectoverseer.Assets;
 import com.projectoverseer.gameplay.Inventory;
 import com.projectoverseer.shared.crafting.CraftingRecipe;
-
-import java.util.function.Consumer;
 
 public final class CraftingMenu implements Disposable {
 
@@ -30,24 +29,21 @@ public final class CraftingMenu implements Disposable {
     private final Consumer<String> onCraft;
     private final Table root;
     private final BitmapFont font;
+    private final Stage stage;
 
-    private final CraftingRecipe[] recipes =
-        CraftingRecipe.values();
+    private ScrollPane scrollPane;
 
-    private final TextButton[] craftButtons =
-        new TextButton[recipes.length];
-
-    private final Texture[] itemTextures =
-        new Texture[recipes.length];
-
-    private final Texture[] backgroundTextures =
-        new Texture[6];
+    private final CraftingRecipe[] recipes = CraftingRecipe.values();
+    private final TextButton[] craftButtons = new TextButton[recipes.length];
+    private final Texture[] itemTextures = new Texture[recipes.length];
+    private final Texture[] backgroundTextures = new Texture[6];
 
     public CraftingMenu(
         Stage stage,
         Inventory inventory,
         Consumer<String> onCraft
     ) {
+        this.stage = stage;
         this.inventory = inventory;
         this.onCraft = onCraft;
 
@@ -58,38 +54,18 @@ public final class CraftingMenu implements Disposable {
             new Label.LabelStyle(font, Color.WHITE);
 
         Label.LabelStyle costStyle =
-            new Label.LabelStyle(
-                font,
-                Color.valueOf("BFC9D8")
-            );
+            new Label.LabelStyle(font, Color.valueOf("BFC9D8"));
 
-        Drawable overlay = createBackground(
-            0, "000000B8"
-        );
-
-        Drawable panelBackground = createBackground(
-            1, "1B2635FF"
-        );
-
-        Drawable rowBackground = createBackground(
-            2, "2A394CFF"
-        );
+        Drawable overlay = createBackground(0, "000000B8");
+        Drawable panelBackground = createBackground(1, "1B2635FF");
+        Drawable rowBackground = createBackground(2, "2A394CFF");
 
         TextButton.TextButtonStyle buttonStyle =
             new TextButton.TextButtonStyle();
 
-        buttonStyle.up = createBackground(
-            3, "45617EFF"
-        );
-
-        buttonStyle.down = createBackground(
-            4, "30465FFF"
-        );
-
-        buttonStyle.disabled = createBackground(
-            5, "343B45FF"
-        );
-
+        buttonStyle.up = createBackground(3, "45617EFF");
+        buttonStyle.down = createBackground(4, "30465FFF");
+        buttonStyle.disabled = createBackground(5, "343B45FF");
         buttonStyle.font = font;
         buttonStyle.fontColor = Color.WHITE;
         buttonStyle.disabledFontColor = Color.GRAY;
@@ -103,13 +79,14 @@ public final class CraftingMenu implements Disposable {
         panel.setBackground(panelBackground);
         panel.pad(12);
 
-        Label title = new Label(
-            "CRAFTING", titleStyle
-        );
+        Label title = new Label("CRAFTING", titleStyle);
 
         panel.add(title)
             .padBottom(10)
             .row();
+
+        Table recipeList = new Table();
+        recipeList.defaults().padBottom(5);
 
         for (int i = 0; i < recipes.length; i++) {
 
@@ -119,6 +96,9 @@ public final class CraftingMenu implements Disposable {
                 case AXE -> Assets.ITEM_AXE;
                 case PICKAXE -> Assets.ITEM_PICKAXE;
                 case SWORD -> Assets.ITEM_SWORD;
+                case CAMPFIRE -> Assets.ITEM_CAMPFIRE;
+                case WOODEN_FENCE -> Assets.ITEM_WOODEN_FENCE;
+                case STONE_WALL -> Assets.ITEM_STONE_WALL;
             };
 
             Texture texture = new Texture(
@@ -143,11 +123,21 @@ public final class CraftingMenu implements Disposable {
                 titleStyle
             );
 
-            Label cost = new Label(
-                recipe.getWoodCost() + " Wood + "
-                    + recipe.getStoneCost() + " Stone",
-                costStyle
-            );
+            String costText = "";
+
+            if (recipe.getWoodCost() > 0) {
+                costText += recipe.getWoodCost() + " Wood";
+            }
+
+            if (recipe.getStoneCost() > 0) {
+                if (!costText.isEmpty()) {
+                    costText += " + ";
+                }
+
+                costText += recipe.getStoneCost() + " Stone";
+            }
+
+            Label cost = new Label(costText, costStyle);
 
             Table information = new Table();
             information.add(name).left().row();
@@ -162,10 +152,7 @@ public final class CraftingMenu implements Disposable {
 
             craftButton.addListener(new ChangeListener() {
                 @Override
-                public void changed(
-                    ChangeEvent event,
-                    Actor actor
-                ) {
+                public void changed(ChangeEvent event, Actor actor) {
                     if (!craftButton.isDisabled()) {
                         onCraft.accept(recipe.getItemId());
                     }
@@ -188,12 +175,21 @@ public final class CraftingMenu implements Disposable {
                 .size(65, 28)
                 .padRight(8);
 
-            panel.add(row)
+            recipeList.add(row)
                 .width(295)
                 .height(56)
-                .padBottom(5)
                 .row();
         }
+
+        scrollPane = new ScrollPane(recipeList);
+        scrollPane.setFadeScrollBars(false);
+        scrollPane.setScrollingDisabled(true, false);
+        scrollPane.setOverscroll(false, false);
+        scrollPane.setScrollbarsOnTop(true);
+
+        panel.add(scrollPane)
+            .width(315)
+            .height(260);
 
         root.add(panel);
         stage.addActor(root);
@@ -213,10 +209,15 @@ public final class CraftingMenu implements Disposable {
         refresh();
         root.setVisible(true);
         root.toFront();
+        stage.setScrollFocus(scrollPane);
     }
 
     public void hide() {
         root.setVisible(false);
+
+        if (stage.getScrollFocus() == scrollPane) {
+            stage.setScrollFocus(null);
+        }
     }
 
     public boolean isOpen() {
@@ -239,10 +240,8 @@ public final class CraftingMenu implements Disposable {
         }
     }
 
-    private Drawable createBackground(
-        int index,
-        String color
-    ) {
+    private Drawable createBackground(int index, String color) {
+
         Pixmap pixmap = new Pixmap(
             1, 1, Pixmap.Format.RGBA8888
         );

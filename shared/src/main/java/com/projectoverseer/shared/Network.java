@@ -5,8 +5,13 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.Properties;
 
+import com.projectoverseer.shared.player.JoinRequest;
+import com.projectoverseer.shared.player.JoinRejected;
+import com.projectoverseer.shared.chat.ChatMessage;
+
 import com.esotericsoftware.kryo.Kryo;
 import com.esotericsoftware.kryonet.EndPoint;
+import com.projectoverseer.shared.world.WeatherType;
 
 public class Network {
     // 1. Constants and configuration
@@ -59,6 +64,10 @@ public class Network {
         kryo.register(BerryBushUpdated.class);
         kryo.register(ConsumeItemRequest.class);
 
+        kryo.register(PunchCampfire.class);
+        kryo.register(CampfireHit.class);
+        kryo.register(CampfireRemoved.class);
+
         kryo.register(String[].class);
         kryo.register(int[].class);
         kryo.register(InventorySync.class);
@@ -70,6 +79,17 @@ public class Network {
         kryo.register(PlayerHealth.class);
         kryo.register(PlayerHunger.class);
         kryo.register(RespawnRequest.class);
+        kryo.register(MobSnapshot.class);
+        kryo.register(MobSnapshot[].class);
+        kryo.register(MobSync.class);
+        kryo.register(ChatMessage.class);
+
+        kryo.register(JoinRequest.class);
+        kryo.register(JoinRejected.class);
+
+        kryo.register(WeatherType.class);
+        kryo.register(WeatherSync.class);
+        kryo.register(CampfireUpdated.class);
     }
 
     // 3. DTOs
@@ -170,6 +190,25 @@ public class Network {
         public int playerId;
         public PlayerLeft() {}
         public PlayerLeft(int playerId) { this.playerId = playerId; }
+    }
+
+    /** One server-authoritative hostile-mob state in a complete {@link MobSync} snapshot. */
+    public static class MobSnapshot {
+        public String id;
+        public String type;
+        public String state;
+        public float x;
+        public float y;
+        public float health;
+
+        public MobSnapshot() {}
+    }
+
+    /** Complete snapshot allows clients to remove dead/despawned enemies deterministically. */
+    public static class MobSync {
+        public MobSnapshot[] mobs;
+
+        public MobSync() {}
     }
 
     // Game state
@@ -299,6 +338,46 @@ public class Network {
         }
     }
 
+    public static class PunchCampfire {
+        public int tileX;
+        public int tileY;
+        public int selectedSlot;
+
+        public PunchCampfire() {}
+
+        public PunchCampfire(int tileX, int tileY, int selectedSlot) {
+            this.tileX = tileX;
+            this.tileY = tileY;
+            this.selectedSlot = selectedSlot;
+        }
+    }
+
+    public static class CampfireHit {
+        public int tileX;
+        public int tileY;
+        public int hitCount;
+
+        public CampfireHit() {}
+
+        public CampfireHit(int tileX, int tileY, int hitCount) {
+            this.tileX = tileX;
+            this.tileY = tileY;
+            this.hitCount = hitCount;
+        }
+    }
+
+    public static class CampfireRemoved {
+        public int tileX;
+        public int tileY;
+
+        public CampfireRemoved() {}
+
+        public CampfireRemoved(int tileX, int tileY) {
+            this.tileX = tileX;
+            this.tileY = tileY;
+        }
+    }
+
     public static class InventorySync {
 
         public String[] itemIds;
@@ -333,6 +412,23 @@ public class Network {
         }
     }
 
+    public static class WeatherSync {
+        public WeatherType weatherType;
+        public WeatherSync() {}
+        public WeatherSync(WeatherType weatherType) {
+            this.weatherType = weatherType;
+        }
+    }
 
-
+    public static class CampfireUpdated {
+        public int tileX;
+        public int tileY;
+        public int count; // 1 = lit, 0 = unlit
+        public CampfireUpdated() {}
+        public CampfireUpdated(int tileX, int tileY, int count) {
+            this.tileX = tileX;
+            this.tileY = tileY;
+            this.count = count;
+        }
+    }
 }
