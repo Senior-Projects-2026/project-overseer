@@ -18,13 +18,13 @@ import com.badlogic.gdx.scenes.scene2d.utils.Drawable;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.projectoverseer.Assets;
+import com.projectoverseer.config.ClientConfig;
 import com.projectoverseer.gameplay.Inventory;
 import com.projectoverseer.gameplay.ItemStack;
 import com.projectoverseer.gameplay.PlayerStats;
 
 public final class GameHUD implements Disposable {
-
-
     private static final int ICON_COUNT = 10;
     private static final int ICON_SIZE = 13;
 
@@ -38,19 +38,22 @@ public final class GameHUD implements Disposable {
     private final Image[] itemImages =
         new Image[Inventory.SLOT_COUNT];
 
-    private Texture woodTexture;
-    private Drawable woodDrawable;
+    private final Texture woodTexture;
+    private final Drawable woodDrawable;
 
-    private Texture stoneTexture;
-    private Drawable stoneDrawable;
+    private final Texture stoneTexture;
+    private final Drawable stoneDrawable;
 
-    private Texture axeTexture;
-    private Texture pickaxeTexture;
-    private Texture daggerTexture;
+    private final Texture berryTexture;
+    private final Drawable berryDrawable;
 
-    private Drawable axeDrawable;
-    private Drawable pickaxeDrawable;
-    private Drawable daggerDrawable;
+    private final Texture axeTexture;
+    private final Texture pickaxeTexture;
+    private final Texture daggerTexture;
+
+    private final Drawable axeDrawable;
+    private final Drawable pickaxeDrawable;
+    private final Drawable daggerDrawable;
 
 
 
@@ -59,9 +62,6 @@ public final class GameHUD implements Disposable {
         Input.Keys.NUM_4, Input.Keys.NUM_5, Input.Keys.NUM_6,
         Input.Keys.NUM_7, Input.Keys.NUM_8, Input.Keys.NUM_9
     };
-
-
-    private static final String HUD_ASSET_PATH = "ui/hud/";
 
     private final Texture[] iconTextures = new Texture[6];
 
@@ -99,38 +99,39 @@ public final class GameHUD implements Disposable {
     public GameHUD(PlayerStats stats, Inventory inventory) {
         this.stats = stats;
         this.inventory = inventory;
-
-        stage = new Stage(new FitViewport(640, 360));
+        int viewportWidth = ClientConfig.getInt("ui.hud.viewport.width", 640);
+        int viewportHeight = ClientConfig.getInt("ui.hud.viewport.height", 360);
+        stage = new Stage(new FitViewport(viewportWidth, viewportHeight));
 
         font = new BitmapFont();
-        font.getData().setScale(0.65f);
+        font.getData().setScale(ClientConfig.getFloat("ui.hud.font.scale", 0.65f));
 
         heartIcons[EMPTY] = loadIcon(
-            HUD_ASSET_PATH + "health/container.png", 0
+            Assets.HUD_HEART_EMPTY, 0
         );
 
         heartIcons[HALF] = loadIcon(
-            HUD_ASSET_PATH + "health/half.png", 1
+            Assets.HUD_HEART_HALF, 1
         );
 
         heartIcons[FULL] = loadIcon(
-            HUD_ASSET_PATH + "health/full.png", 2
+            Assets.HUD_HEART_FULL, 2
         );
 
         foodIcons[EMPTY] = loadIcon(
-            HUD_ASSET_PATH + "hunger/food_empty.png", 3
+            Assets.HUD_FOOD_EMPTY, 3
         );
 
         foodIcons[HALF] = loadIcon(
-            HUD_ASSET_PATH + "hunger/food_half.png", 4
+            Assets.HUD_FOOD_HALF, 4
         );
 
         foodIcons[FULL] = loadIcon(
-            HUD_ASSET_PATH + "hunger/food_full.png", 5
+            Assets.HUD_FOOD_FULL, 5
         );
 
         woodTexture = new Texture(
-            Gdx.files.internal("ui/items/wood.png")
+            Gdx.files.internal(Assets.ITEM_WOOD)
         );
 
         woodTexture.setFilter(
@@ -143,7 +144,7 @@ public final class GameHUD implements Disposable {
         );
 
         stoneTexture = new Texture(
-            Gdx.files.internal("ui/items/stone.png")
+            Gdx.files.internal(Assets.ITEM_STONE)
         );
 
         stoneTexture.setFilter(
@@ -151,8 +152,21 @@ public final class GameHUD implements Disposable {
             Texture.TextureFilter.Nearest
         );
 
+        berryTexture = new Texture(
+            Gdx.files.internal(Assets.ITEM_BERRY)
+        );
+
+        berryTexture.setFilter(
+            Texture.TextureFilter.Nearest,
+            Texture.TextureFilter.Nearest
+        );
+
+        berryDrawable = new TextureRegionDrawable(
+            new TextureRegion(berryTexture)
+        );
+
         axeTexture = new Texture(
-            Gdx.files.internal("ui/items/axe.png")
+            Gdx.files.internal(Assets.ITEM_AXE)
         );
         axeTexture.setFilter(
             Texture.TextureFilter.Nearest,
@@ -163,7 +177,7 @@ public final class GameHUD implements Disposable {
         );
 
         pickaxeTexture = new Texture(
-            Gdx.files.internal("ui/items/pickaxe.png")
+            Gdx.files.internal(Assets.ITEM_PICKAXE)
         );
         pickaxeTexture.setFilter(
             Texture.TextureFilter.Nearest,
@@ -174,7 +188,7 @@ public final class GameHUD implements Disposable {
         );
 
         daggerTexture = new Texture(
-            Gdx.files.internal("ui/items/dagger.png")
+            Gdx.files.internal(Assets.ITEM_SWORD)
         );
         daggerTexture.setFilter(
             Texture.TextureFilter.Nearest,
@@ -431,7 +445,6 @@ public final class GameHUD implements Disposable {
                 }
 
 
-
                 if ("wood".equals(item.itemId())) {
 
                     itemImages[i].setDrawable(woodDrawable);
@@ -444,6 +457,11 @@ public final class GameHUD implements Disposable {
                     itemImages[i].setVisible(true);
                     itemLabels[i].setText("");
 
+                } else if ("berry".equals(item.itemId())) {
+
+                    itemImages[i].setDrawable(berryDrawable);
+                    itemImages[i].setVisible(true);
+                    itemLabels[i].setText("");
                 } else if ("axe".equals(item.itemId())) {
 
                     itemImages[i].setDrawable(axeDrawable);
@@ -549,6 +567,10 @@ public final class GameHUD implements Disposable {
 
         if (stoneTexture != null) {
             stoneTexture.dispose();
+        }
+
+        if (berryTexture != null) {
+            berryTexture.dispose();
         }
 
         axeTexture.dispose();

@@ -1,22 +1,22 @@
 package com.projectoverseer.world;
 
-import com.badlogic.gdx.utils.LongMap;
-import com.badlogic.gdx.utils.TimeUtils;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Disposable;
+import com.badlogic.gdx.utils.LongMap;
+import com.badlogic.gdx.utils.TimeUtils;
+import com.projectoverseer.Assets;
 import com.projectoverseer.entities.Player;
 import com.projectoverseer.shared.world.Chunk;
 import com.projectoverseer.shared.world.ResourceType;
 import com.projectoverseer.shared.world.WorldResource;
-
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 
 /** Draws resources and all players in a common back-to-front ground-Y order. */
 public final class WorldObjectRenderer implements Disposable {
@@ -24,6 +24,8 @@ public final class WorldObjectRenderer implements Disposable {
     private final List<DrawEntry> entries = new ArrayList<>();
     private final TextureRegion tree;
     private final TextureRegion[] rocks;
+    private final TextureRegion berryBush;
+    private final TextureRegion depletedBush;
     private static final float TREE_SHAKE_DURATION = 0.18f;
     private static final float TREE_SHAKE_OFFSET = 2f;
     private final LongMap<Long> shakingTrees = new LongMap<>();
@@ -40,12 +42,14 @@ public final class WorldObjectRenderer implements Disposable {
             particleTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
             // Regions remove empty padding in the original generated PNGs without
             // rewriting them. Anchors and world dimensions are in ResourceAppearance.
-            tree = load("world/tree.png", 22, 73, 1057, 1308);
+            tree = load(Assets.WORLD_TREE, 22, 73, 1057, 1308);
             rocks = new TextureRegion[]{
-                load("world/rock-1.png", 346, 278, 759, 609),
-                load("world/rock-2.png", 48, 228, 1440, 684),
-                load("world/rock-3.png", 234, 173, 1080, 708)
+                load(Assets.WORLD_ROCK_1, 346, 278, 759, 609),
+                load(Assets.WORLD_ROCK_2, 48, 228, 1440, 684),
+                load(Assets.WORLD_ROCK_3, 234, 173, 1080, 708)
             };
+            berryBush = load(Assets.WORLD_BERRY_BUSH, 0, 0, 500, 500);
+            depletedBush = load(Assets.WORLD_BUSH, 0, 0, 500, 500);
         } catch (RuntimeException e) {
             dispose();
             throw e;
@@ -104,8 +108,18 @@ public final class WorldObjectRenderer implements Disposable {
                 // Test the whole sprite, not its anchor tile: a canopy can remain on
                 // screen even when the trunk's tile or chunk is outside the view.
                 if (!placement.intersects(view)) continue;
-                TextureRegion region = resource.type() == ResourceType.TREE ? tree
-                    : rocks[ResourceAppearance.rockVariant(resource.tileX(), resource.tileY())];
+                TextureRegion region;
+
+                if (resource.type() == ResourceType.TREE) {
+                    region = tree;
+                } else if (resource.type() == ResourceType.ROCK) {
+                    region = rocks[ResourceAppearance.rockVariant(
+                        resource.tileX(),
+                        resource.tileY()
+                    )];
+                } else {
+                    region = resource.count() > 0 ? berryBush : depletedBush;
+                }
 
 
                 float drawX = placement.x();
