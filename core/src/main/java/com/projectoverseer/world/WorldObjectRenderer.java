@@ -4,6 +4,7 @@ import com.badlogic.gdx.utils.LongMap;
 import com.badlogic.gdx.utils.TimeUtils;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Disposable;
@@ -26,9 +27,17 @@ public final class WorldObjectRenderer implements Disposable {
     private static final float TREE_SHAKE_DURATION = 0.18f;
     private static final float TREE_SHAKE_OFFSET = 2f;
     private final LongMap<Long> shakingTrees = new LongMap<>();
+    private final List<ImpactParticle> impactParticles = new ArrayList<>();
+    private final Texture particleTexture;
 
     public WorldObjectRenderer() {
         try {
+            Pixmap pixel = new Pixmap(4, 4, Pixmap.Format.RGBA8888);
+            pixel.setColor(1f, 1f, 1f, 1f);
+            pixel.fill();
+            particleTexture = new Texture(pixel);
+            pixel.dispose();
+            particleTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
             // Regions remove empty padding in the original generated PNGs without
             // rewriting them. Anchors and world dimensions are in ResourceAppearance.
             tree = load("world/tree.png", 22, 73, 1057, 1308);
@@ -41,6 +50,39 @@ public final class WorldObjectRenderer implements Disposable {
             dispose();
             throw e;
         }
+    }
+
+    /** Emits a brief burst on a server-confirmed tree or rock hit. */
+    public void triggerImpact(int tileX, int tileY, boolean wood) {
+        float x = (tileX + 0.5f) * 32f;
+        float y = (tileY + 0.5f) * 32f;
+        for (int i = 0; i < 7; i++) {
+            double angle = Math.random() * Math.PI * 2;
+            float speed = 18f + (float) Math.random() * 30f;
+            impactParticles.add(new ImpactParticle(x, y,
+                (float) Math.cos(angle) * speed, (float) Math.sin(angle) * speed,
+                wood ? 0.42f : 0.62f, wood ? 0.25f : 0.64f,
+                wood ? 0.12f : 0.70f, 0.32f));
+        }
+    }
+
+    /** Draws and advances lightweight 2D debris particles in world coordinates. */
+    public void renderImpacts(SpriteBatch batch, float delta) {
+        for (int i = impactParticles.size() - 1; i >= 0; i--) {
+            ImpactParticle particle = impactParticles.get(i);
+            particle.life -= delta;
+            if (particle.life <= 0f) {
+                impactParticles.remove(i);
+                continue;
+            }
+            particle.x += particle.vx * delta;
+            particle.y += particle.vy * delta;
+            particle.vy -= 48f * delta;
+            batch.setColor(particle.r, particle.g, particle.b,
+                Math.min(1f, particle.life / 0.12f));
+            batch.draw(particleTexture, particle.x, particle.y, 3f, 3f);
+        }
+        batch.setColor(1f, 1f, 1f, 1f);
     }
 
     private TextureRegion load(String path, int x, int y, int width, int height) {
@@ -183,10 +225,19 @@ public final class WorldObjectRenderer implements Disposable {
     @Override
     public void dispose() {
         for (Texture texture : textures) texture.dispose();
+        if (particleTexture != null) particleTexture.dispose();
+        impactParticles.clear();
         textures.clear();
         entries.clear();
     }
 
     private record DrawEntry(float groundY, float x, TextureRegion region,
                              ResourceAppearance.Placement placement, Player player) {}
+    private static final class ImpactParticle {
+        float x, y, vx, vy, r, g, b, life;
+        ImpactParticle(float x, float y, float vx, float vy, float r, float g, float b, float life) {
+            this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+            this.r = r; this.g = g; this.b = b; this.life = life;
+        }
+    }
 }
