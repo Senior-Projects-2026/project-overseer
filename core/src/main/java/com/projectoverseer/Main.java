@@ -127,6 +127,9 @@ public class Main extends ApplicationAdapter {
     private volatile boolean isConnected;
     private volatile int playerId = -1;
     private float positionUpdateTimer;
+    private float damageShakeTime;
+    private float damageShakeDuration;
+    private float damageShakeStrength;
     private Timer.Task welcomeTimeout;
     private String connectionError;
 
@@ -282,6 +285,7 @@ public class Main extends ApplicationAdapter {
                             hit.tileX,
                             hit.tileY
                         );
+                        worldObjectRenderer.triggerImpact(hit.tileX, hit.tileY, true);
                     });
                 } else if (object instanceof RockHit hit) {
 
@@ -290,6 +294,7 @@ public class Main extends ApplicationAdapter {
                             hit.tileX,
                             hit.tileY
                         );
+                        worldObjectRenderer.triggerImpact(hit.tileX, hit.tileY, false);
                     });
 
                 } else if (object instanceof RockRemoved removed) {
@@ -332,8 +337,13 @@ public class Main extends ApplicationAdapter {
                 } else if (object instanceof PlayerHealth health) {
                     Gdx.app.postRunnable(() -> {
                         if (health.playerId != playerId || !isConnected) return;
-
+                        int previousHealth = player.getStats().getHealth();
                         player.getStats().setHealth((int) Math.ceil(health.health));
+                        if (player.getStats().getHealth() < previousHealth) {
+                            damageShakeTime = 0.22f;
+                            damageShakeDuration = damageShakeTime;
+                            damageShakeStrength = 5f;
+                        }
                         Gdx.app.log("Combat", "Health: " + health.health);
 
                         if (health.health <= 0 && gameState != GameState.DEAD) {
@@ -779,8 +789,17 @@ public class Main extends ApplicationAdapter {
             camera.position.y = playerY - deadzoneHeight;
         }
 
-        camera.position.x = Math.round(camera.position.x);
-        camera.position.y = Math.round(camera.position.y);
+        float shakeX = 0f;
+        float shakeY = 0f;
+        if (damageShakeTime > 0f) {
+            float delta = Gdx.graphics.getDeltaTime();
+            damageShakeTime = Math.max(0f, damageShakeTime - delta);
+            float strength = damageShakeStrength * damageShakeTime / damageShakeDuration;
+            shakeX = (float) (Math.random() * 2f - 1f) * strength;
+            shakeY = (float) (Math.random() * 2f - 1f) * strength;
+        }
+        camera.position.x = Math.round(camera.position.x) + shakeX;
+        camera.position.y = Math.round(camera.position.y) + shakeY;
 
         camera.update();
         handlePrimaryAction();
@@ -807,6 +826,7 @@ public class Main extends ApplicationAdapter {
         batch.begin();
         tileRenderer.render(batch, chunks, camera);
         worldObjectRenderer.render(batch, chunks, camera, player, otherPlayers.values(), mobs.values(), mobRenderer);
+        worldObjectRenderer.renderImpacts(batch, Gdx.graphics.getDeltaTime());
         batch.end();
 
         // Weather
