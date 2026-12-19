@@ -102,6 +102,7 @@ public class Network {
     }
     /** Server to player: authoritative health; position corrects movement on death. */
     public static class PlayerHealth {
+        public boolean combatDamage;
         public int playerId;
         public float health, x, y;
         public PlayerHealth() {}
@@ -256,6 +257,7 @@ public class Network {
     }
 
     public static class TreeHit {
+        public boolean emptyHand;
         public int tileX;
         public int tileY;
         public int hitCount;
@@ -284,6 +286,7 @@ public class Network {
     }
 
     public static class RockHit {
+        public boolean emptyHand;
         public int tileX;
         public int tileY;
         public int hitCount;

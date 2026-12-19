@@ -250,7 +250,7 @@ public class ServerLauncher {
                         combat.register(combatPlayer);
 
                         aiPlayers.put(playerId, new ServerPlayerTarget(combatPlayer, damagedPlayer -> {
-                            server.sendToTCP(damagedPlayer.playerId(), healthPacket(damagedPlayer));
+                            server.sendToTCP(damagedPlayer.playerId(), combatHealthPacket(damagedPlayer));
                             if (!damagedPlayer.isAlive()) {
                                 handlePlayerDeath(damagedPlayer.playerId(), server);
                             }
@@ -421,7 +421,7 @@ public class ServerLauncher {
                                 server.sendToAllTCP(correction);
 
                                 if (victim.isAlive()) {
-                                    server.sendToTCP(victim.playerId(), healthPacket(victim));
+                                    server.sendToTCP(victim.playerId(), combatHealthPacket(victim));
                                 } else {
                                     handlePlayerDeath(victim.playerId(), server);
                                 }
@@ -489,6 +489,7 @@ public class ServerLauncher {
                             punch.tileY,
                             hits
                         );
+                        hitMessage.emptyHand = inventory.getSlot(punch.selectedSlot) == null;
 
                         server.sendToAllTCP(hitMessage);
                         if (hits < TREE_HITS_REQUIRED) {
@@ -577,6 +578,7 @@ public class ServerLauncher {
                             hits
                         );
 
+                        hitMessage.emptyHand = inventory.getSlot(punch.selectedSlot) == null;
                         server.sendToAllTCP(hitMessage);
                         if (hits < ROCK_HITS_REQUIRED) {
                             rockHits.put(rockId, hits);
@@ -898,6 +900,12 @@ public class ServerLauncher {
                 break;
             }
         }
+    }
+
+    private static PlayerHealth combatHealthPacket(CombatPlayer player) {
+        PlayerHealth packet = healthPacket(player);
+        packet.combatDamage = true;
+        return packet;
     }
 
     private static PlayerHealth healthPacket(CombatPlayer player) {
