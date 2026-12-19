@@ -1,6 +1,7 @@
 package com.projectoverseer.ui;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.audio.Sound;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
@@ -30,6 +31,9 @@ public class RespawnScreen implements Disposable {
     private final Texture buttonHoverTexture;
     private final Texture buttonDownTexture;
 
+    private final Music piano = Gdx.audio.newMusic(Gdx.files.internal(Assets.MUSIC_RESPAWN));
+    private float pianoDelay;
+    private final Sound deathSound = Gdx.audio.newSound(Gdx.files.internal(Assets.SFX_PLAYER_DEATH));
     private final Sound buttonClickSound = Gdx.audio.newSound(Gdx.files.internal(Assets.SFX_MENU_CLICK));
     private final Sound buttonHoverSound = Gdx.audio.newSound(Gdx.files.internal(Assets.SFX_MENU_HOVER));
 
@@ -62,6 +66,7 @@ public class RespawnScreen implements Disposable {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
                 buttonClickSound.play(sfxVolume);
+                stopPiano();
                 respawnAction.run();
             }
         });
@@ -85,10 +90,17 @@ public class RespawnScreen implements Disposable {
     }
 
     public void show() {
+        piano.setVolume(Math.clamp(ClientConfig.getFloat("audio.music.volume", 0.5f), 0f, 1f));
+        pianoDelay = 0.7f;
+        deathSound.play(Math.clamp(sfxVolume * ClientConfig.getFloat("audio.death.volume", 0.55f), 0f, 1f));
         Gdx.input.setInputProcessor(stage);
     }
 
     public void render(float delta) {
+        if (pianoDelay > 0f) {
+            pianoDelay -= delta;
+            if (pianoDelay <= 0f) piano.play();
+        }
         ScreenUtils.clear(0.08f, 0.02f, 0.02f, 1f);
         stage.act(delta);
         stage.draw();
@@ -107,7 +119,13 @@ public class RespawnScreen implements Disposable {
         return texture;
     }
 
+    private void stopPiano() {
+        pianoDelay = 0f;
+        piano.stop();
+    }
+
     public void hide() {
+        stopPiano();
         Gdx.input.setInputProcessor(null);
     }
 
@@ -119,6 +137,8 @@ public class RespawnScreen implements Disposable {
         buttonTexture.dispose();
         buttonHoverTexture.dispose();
         buttonDownTexture.dispose();
+        piano.dispose();
+        deathSound.dispose();
         buttonClickSound.dispose();
         buttonHoverSound.dispose();
     }

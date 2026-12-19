@@ -41,11 +41,30 @@ public final class Assets {
     public static final String WORLD_CAMPFIRE_EXTINGUISHED = "world/campfire_extinguished.png";
 
     // --- Audio ---
+    public static final String SFX_TREE_PUNCH = "sounds/sfx/tree_punch.wav";
+    public static final String SFX_PLAYER_HURT = "sounds/sfx/player_hurt.ogg";
+    public static final String SFX_PLAYER_DEATH = "sounds/sfx/player_death.wav";
+    public static final String SFX_ROCK_PUNCH = "sounds/sfx/rock_punch.wav";
+    public static final String SFX_ROCK_ITEM = "sounds/sfx/rock_item.wav";
+    public static final String SFX_ROCK_BREAK = "sounds/sfx/rock_break.wav";
+    public static final String SFX_TREE_FALL = "sounds/sfx/tree_fall.wav";
+    public static final String SFX_TREE_ITEM = "sounds/sfx/tree_item.wav";
     public static final String MUSIC_MENU = "sounds/background/menu_background.mp3";
+    public static final String MUSIC_RESPAWN = "sounds/background/respawn.wav";
+    public static final String SFX_SWORD_EQUIP = "sounds/sfx/sword_equip.mp3";
+    public static final String SFX_FOOTSTEP_GRASS = "sounds/sfx/footstep_grass_000.ogg";
+    public static final String SFX_SWORD_SWING = "sounds/sfx/sword_swing.mp3";
+    public static final String SFX_PUNCH = "sounds/sfx/punch.mp3";
+    public static final String SFX_PLAYER_IMPACT = "sounds/sfx/player_impact.mp3";
     public static final String SFX_MENU_CLICK = "sounds/sfx/menu_click.mp3";
     public static final String SFX_MENU_HOVER = "sounds/sfx/menu_button_hover.mp3";
 
     // --- Weather ---
+    public static final String SFX_CRICKETS = "sounds/sfx/crickets.wav";
+    public static final String SFX_BIRDS = "sounds/sfx/forest_birds.wav";
+    public static final String SFX_CAMPFIRE = "sounds/sfx/campfire.wav";
+    public static final String SFX_RAIN = "sounds/sfx/rain.wav";
+    public static final String SFX_SNOW_WIND = "sounds/sfx/snow_wind.wav";
     public static final String WORLD_RAIN_SHEET = "world/rain_sheet.png";
     public static final String WORLD_SNOW_SHEET = "world/snow_sheet.png";
 }
