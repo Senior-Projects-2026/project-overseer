@@ -49,6 +49,9 @@ public class AiSystem {
         entities.add(entity);
         return entity;
     }
+    public void addEntity(AiEntity entity) {
+        entities.add(entity);
+    }
 
     public AggressiveAiEntity spawnAggressive(String id, float x, float y, AggressiveMobType type) {
         if (pathfinder == null) {
