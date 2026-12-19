@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.g2d.Animation;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
@@ -14,11 +15,12 @@ import com.badlogic.gdx.utils.LongMap;
 import com.badlogic.gdx.utils.TimeUtils;
 import com.projectoverseer.Assets;
 import com.projectoverseer.entities.Player;
+import com.projectoverseer.shared.Network.MobSnapshot;
 import com.projectoverseer.shared.world.Chunk;
 import com.projectoverseer.shared.world.WorldResource;
 
 
-/** Draws resources and all players in a common back-to-front ground-Y order. */
+/** Draws resources, players, and mobs in a common back-to-front ground-Y order. */
 public final class WorldObjectRenderer implements Disposable {
     private final List<Texture> textures = new ArrayList<>();
     private final List<DrawEntry> entries = new ArrayList<>();
@@ -34,9 +36,17 @@ public final class WorldObjectRenderer implements Disposable {
     private static final float TREE_SHAKE_DURATION = 0.18f;
     private static final float TREE_SHAKE_OFFSET = 2f;
     private final LongMap<Long> shakingTrees = new LongMap<>();
+    private final List<ImpactParticle> impactParticles = new ArrayList<>();
+    private final Texture particleTexture;
 
     public WorldObjectRenderer() {
         try {
+            Pixmap pixel = new Pixmap(4, 4, Pixmap.Format.RGBA8888);
+            pixel.setColor(1f, 1f, 1f, 1f);
+            pixel.fill();
+            particleTexture = new Texture(pixel);
+            pixel.dispose();
+            particleTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
             // Regions remove empty padding in the original generated PNGs without
             // rewriting them. Anchors and world dimensions are in ResourceAppearance.
             tree = load(Assets.WORLD_TREE, 22, 73, 1057, 1308);
@@ -53,6 +63,39 @@ public final class WorldObjectRenderer implements Disposable {
             dispose();
             throw e;
         }
+    }
+
+    /** Emits a brief burst on a server-confirmed tree or rock hit. */
+    public void triggerImpact(int tileX, int tileY, boolean wood) {
+        float x = (tileX + 0.5f) * 32f;
+        float y = (tileY + 0.5f) * 32f;
+        for (int i = 0; i < 7; i++) {
+            double angle = Math.random() * Math.PI * 2;
+            float speed = 18f + (float) Math.random() * 30f;
+            impactParticles.add(new ImpactParticle(x, y,
+                (float) Math.cos(angle) * speed, (float) Math.sin(angle) * speed,
+                wood ? 0.42f : 0.62f, wood ? 0.25f : 0.64f,
+                wood ? 0.12f : 0.70f, 0.32f));
+        }
+    }
+
+    /** Draws and advances lightweight 2D debris particles in world coordinates. */
+    public void renderImpacts(SpriteBatch batch, float delta) {
+        for (int i = impactParticles.size() - 1; i >= 0; i--) {
+            ImpactParticle particle = impactParticles.get(i);
+            particle.life -= delta;
+            if (particle.life <= 0f) {
+                impactParticles.remove(i);
+                continue;
+            }
+            particle.x += particle.vx * delta;
+            particle.y += particle.vy * delta;
+            particle.vy -= 48f * delta;
+            batch.setColor(particle.r, particle.g, particle.b,
+                Math.min(1f, particle.life / 0.12f));
+            batch.draw(particleTexture, particle.x, particle.y, 3f, 3f);
+        }
+        batch.setColor(1f, 1f, 1f, 1f);
     }
 
     private TextureRegion load(String path, int x, int y, int width, int height) {
@@ -88,7 +131,7 @@ public final class WorldObjectRenderer implements Disposable {
 
         TextureRegion[] animationFrames = new TextureRegion[
             frames.length * frames[0].length
-        ];
+            ];
 
         int index = 0;
         for (TextureRegion[] row : frames) {
@@ -107,7 +150,8 @@ public final class WorldObjectRenderer implements Disposable {
 
     /** Caller owns the begun batch, configured with the world camera projection. */
     public void render(SpriteBatch batch, Iterable<Chunk> chunks, OrthographicCamera camera,
-                       Player localPlayer, Iterable<Player> otherPlayers) {
+                       Player localPlayer, Iterable<Player> otherPlayers,
+                       Iterable<MobSnapshot> mobs, MobRenderer mobRenderer) {
         entries.clear();
         VisibleTileBounds view = VisibleTileBounds.fromView(camera.position.x, camera.position.y,
             camera.viewportWidth, camera.viewportHeight, camera.zoom);
@@ -117,12 +161,8 @@ public final class WorldObjectRenderer implements Disposable {
         for (Chunk chunk : chunks) {
             for (WorldResource resource : chunk.getResources()) {
                 ResourceAppearance.Placement placement = ResourceAppearance.placement(resource);
-                // Test the whole sprite, not its anchor tile: a canopy can remain on
-                // screen even when the trunk's tile or chunk is outside the view.
                 if (!placement.intersects(view)) continue;
-                TextureRegion region;
-
-                region = switch (resource.type()) {
+                TextureRegion region = switch (resource.type()) {
                     case TREE -> tree;
                     case ROCK -> rocks[ResourceAppearance.rockVariant(
                         resource.tileX(),
@@ -132,29 +172,34 @@ public final class WorldObjectRenderer implements Disposable {
                     case CAMPFIRE -> resource.count() > 0 ? campfire.getKeyFrame(animationTime) : campfireExtinguished;
                 };
 
-                float drawX = placement.x();
-
-                drawX += getResourceShakeX(
-                    resource.tileX(),
-                    resource.tileY()
-                );
+                float drawX = placement.x() + getResourceShakeX(resource.tileX(), resource.tileY());
 
                 entries.add(new DrawEntry(
                     placement.groundY(),
                     drawX,
                     region,
                     placement,
+                    null,
                     null
                 ));
             }
         }
         addPlayer(localPlayer);
         for (Player player : otherPlayers) addPlayer(player);
+        if (mobs != null && mobRenderer != null) {
+            for (MobSnapshot mob : mobs) {
+                if (mob == null) continue;
+                float feetY = mob.y - MobRenderer.SIZE / 2f;
+                entries.add(new DrawEntry(feetY, mob.x - MobRenderer.SIZE / 2f, null, null, null, mob));
+            }
+        }
         entries.sort(Comparator.comparingDouble(DrawEntry::groundY).reversed()
             .thenComparingDouble(DrawEntry::x));
         for (DrawEntry entry : entries) {
             if (entry.player() != null) {
                 entry.player().render(batch);
+            } else if (entry.mob() != null) {
+                mobRenderer.renderOne(batch, entry.mob());
             } else {
                 ResourceAppearance.Placement p = entry.placement();
                 batch.draw(
@@ -164,17 +209,14 @@ public final class WorldObjectRenderer implements Disposable {
                     p.width(),
                     p.height()
                 );
-
             }
         }
         entries.clear();
     }
 
     private void addPlayer(Player player) {
-        // Player sprites are drawn from their bottom-left; Y is the feet baseline.
-        entries.add(new DrawEntry(player.getY(), player.getX(), null, null, player));
+        entries.add(new DrawEntry(player.getY(), player.getX(), null, null, player, null));
     }
-
 
     public WorldResource findResourceAt(
         Iterable<Chunk> chunks,
@@ -187,7 +229,6 @@ public final class WorldObjectRenderer implements Disposable {
 
         for (Chunk chunk : chunks) {
             for (WorldResource resource : chunk.getResources()) {
-
                 ResourceAppearance.Placement placement =
                     ResourceAppearance.placement(resource);
 
@@ -201,7 +242,6 @@ public final class WorldObjectRenderer implements Disposable {
                     continue;
                 }
 
-                // Alegem obiectul desenat deasupra celorlalte
                 if (placement.groundY() < selectedGroundY
                     || (placement.groundY() == selectedGroundY
                     && placement.x() > selectedX)) {
@@ -249,10 +289,20 @@ public final class WorldObjectRenderer implements Disposable {
     @Override
     public void dispose() {
         for (Texture texture : textures) texture.dispose();
+        if (particleTexture != null) particleTexture.dispose();
+        impactParticles.clear();
         textures.clear();
         entries.clear();
     }
 
     private record DrawEntry(float groundY, float x, TextureRegion region,
-                             ResourceAppearance.Placement placement, Player player) {}
+                             ResourceAppearance.Placement placement, Player player,
+                             MobSnapshot mob) {}
+    private static final class ImpactParticle {
+        float x, y, vx, vy, r, g, b, life;
+        ImpactParticle(float x, float y, float vx, float vy, float r, float g, float b, float life) {
+            this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+            this.r = r; this.g = g; this.b = b; this.life = life;
+        }
+    }
 }
