@@ -15,7 +15,7 @@ class ServerConfigTest {
             "Should load server.tcp.port from server.properties");
         assertEquals(123L, ServerConfig.getLong("world.seed", 0L),
             "Should load world.seed from server.properties");
-        assertEquals(30.0f, ServerConfig.getFloat("overseer.collection.interval", 0f), 0.001f,
+        assertEquals(3f, ServerConfig.getFloat("overseer.collection.interval", 0f), 0.001f,
             "Should load overseer.collection.interval from server.properties");
     }
 
