@@ -53,6 +53,21 @@ public class AiSystem {
         entities.add(entity);
     }
 
+    public boolean removeEntity(String id) {
+        Iterator<AiEntity> it = entities.iterator();
+
+        while (it.hasNext()) {
+            AiEntity entity = it.next();
+
+            if (entity.getId().equals(id)) {
+                it.remove();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public AggressiveAiEntity spawnAggressive(String id, float x, float y, AggressiveMobType type) {
         if (pathfinder == null) {
             throw new IllegalStateException("Pathfinding configuration is required for aggressive mobs");

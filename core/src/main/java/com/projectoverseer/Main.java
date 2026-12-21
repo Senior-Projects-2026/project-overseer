@@ -384,7 +384,6 @@ public class Main extends ApplicationAdapter {
                             spawned.id,
                             new Fauna(spawned.id, spawned.type, spawned.x, spawned.y, spawned.direction)
                         );
-                        if (old != null) old.dispose();
                     });
                 } else if (object instanceof FaunaPosition pos) {
                     Gdx.app.postRunnable(() -> {
@@ -395,10 +394,7 @@ public class Main extends ApplicationAdapter {
                     });
                 } else if (object instanceof FaunaRemoved removed) {
                     Gdx.app.postRunnable(() -> {
-                        Fauna fauna = faunaEntities.remove(removed.id);
-                        if (fauna != null) {
-                            fauna.dispose();
-                        }
+                        faunaEntities.remove(removed.id);
                     });
                 }
                 else if (object instanceof InventorySync sync) {
@@ -1084,10 +1080,9 @@ public class Main extends ApplicationAdapter {
         System.out.println("CLIENT: Loaded " + chunks.size()
             + " chunks around (" + chunkX + ", " + chunkY + ")");
     }
+
     private void disposeFauna() {
-        for (Fauna fauna : faunaEntities.values()) {
-            fauna.dispose();
-        }
         faunaEntities.clear();
+        Fauna.disposeCachedTextures();
     }
 }

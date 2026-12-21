@@ -7,7 +7,12 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.MathUtils;
 import com.projectoverseer.Assets;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public class Fauna {
+    private static final Map<String, Texture> TEXTURE_CACHE = new HashMap<>();
+
     private final String id;
     private final String type;
     private float x;
@@ -38,8 +43,14 @@ public class Fauna {
             ? Assets.SQUIRREL_SPRITESHEET
             : Assets.RABBIT_SPRITESHEET;
 
-        this.sheet = new Texture(assetPath);
-        this.sheet.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        this.sheet = TEXTURE_CACHE.computeIfAbsent(assetPath, path -> {
+            Texture texture = new Texture(path);
+            texture.setFilter(
+                Texture.TextureFilter.Nearest,
+                Texture.TextureFilter.Nearest
+            );
+            return texture;
+        });
 
         TextureRegion[][] grid = TextureRegion.split(
             sheet,
@@ -49,13 +60,19 @@ public class Fauna {
 
         idleAnims = new Animation[4];
         moveAnims = new Animation[4];
+
         for (int dir = 0; dir < 4; dir++) {
             idleAnims[dir] = new Animation<>(0.18f, grid[dir]);
             moveAnims[dir] = new Animation<>(0.10f, grid[dir + 4]);
         }
     }
 
-    public void setNetworkState(float newX, float newY, int direction, boolean moving) {
+    public void setNetworkState(
+        float newX,
+        float newY,
+        int direction,
+        boolean moving
+    ) {
         this.startX = this.x;
         this.startY = this.y;
         this.targetX = newX;
@@ -68,11 +85,14 @@ public class Fauna {
 
     public void update(float dt) {
         stateTime += dt;
+
         if (interpolating) {
             interpElapsed += dt;
             float alpha = Math.min(1f, interpElapsed / 0.1f);
+
             x = MathUtils.lerp(startX, targetX, alpha);
             y = MathUtils.lerp(startY, targetY, alpha);
+
             if (alpha >= 1f) {
                 interpolating = false;
             }
@@ -80,7 +100,10 @@ public class Fauna {
     }
 
     public void render(SpriteBatch batch) {
-        Animation<TextureRegion> anim = moving ? moveAnims[direction] : idleAnims[direction];
+        Animation<TextureRegion> anim = moving
+            ? moveAnims[direction]
+            : idleAnims[direction];
+
         TextureRegion frame = anim.getKeyFrame(stateTime, true);
         batch.draw(frame, x, y, 24f, 24f);
     }
@@ -93,9 +116,15 @@ public class Fauna {
         return y;
     }
 
-    public void dispose() {
-        if (sheet != null) {
-            sheet.dispose();
+    /**
+     * Disposes all shared spritesheet textures.
+     * Must be called when the client shuts down.
+     */
+    public static void disposeCachedTextures() {
+        for (Texture texture : TEXTURE_CACHE.values()) {
+            texture.dispose();
         }
+
+        TEXTURE_CACHE.clear();
     }
 }
