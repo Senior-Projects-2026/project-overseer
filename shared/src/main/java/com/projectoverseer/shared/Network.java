@@ -71,6 +71,7 @@ public class Network {
         kryo.register(String[].class);
         kryo.register(int[].class);
         kryo.register(InventorySync.class);
+        kryo.register(MoveItemRequest.class);
 
         kryo.register(CraftRequest.class);
         kryo.register(CraftResult.class);
@@ -378,8 +379,23 @@ public class Network {
         }
     }
 
-    public static class InventorySync {
+    public static class MoveItemRequest {
+        public int fromSlot;
+        public int toSlot;
+        public int expectedRevision;
 
+        public MoveItemRequest() {
+        }
+
+        public MoveItemRequest(int fromSlot, int toSlot, int expectedRevision) {
+            this.fromSlot = fromSlot;
+            this.toSlot = toSlot;
+            this.expectedRevision = expectedRevision;
+        }
+    }
+
+    public static class InventorySync {
+        public int revision;
         public String[] itemIds;
         public int[] quantities;
 

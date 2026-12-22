@@ -77,6 +77,8 @@ import com.projectoverseer.ui.ChatUI;
 import com.projectoverseer.shared.player.JoinRequest;
 import com.projectoverseer.shared.player.JoinRejected;
 import com.projectoverseer.shared.player.PlayerName;
+import com.projectoverseer.gameplay.InventoryController;
+import com.projectoverseer.shared.Network.MoveItemRequest;
 
 
 /**
@@ -122,6 +124,7 @@ public class Main extends ApplicationAdapter {
     private ItemIconRegistry itemIcons;
     private GameHUD hud;
     private CraftingMenu craftingMenu;
+    private InventoryController inventoryController;
     private ChatUI chatUI;
     private InputMultiplexer gameplayInput;
 
@@ -227,6 +230,10 @@ public class Main extends ApplicationAdapter {
         Network.register(client);
 
         player = new Player(true, itemIcons);
+        inventoryController = new InventoryController(
+            player.getInventory(),
+            this::sendInventoryMove
+        );
 
         client.addListener(new Listener() {
             @Override
@@ -361,6 +368,7 @@ public class Main extends ApplicationAdapter {
                             Gdx.app.log("Combat", "Death detected. Current state: " + gameState);
                             player.setRemoteState(health.x, health.y, player.getDirection(), false);
                             gameState = GameState.DEAD;
+                            inventoryController.cancelMove();
                             craftingMenu.hide();
                             chatUI.close();
                             respawnScreen.show();
@@ -397,45 +405,21 @@ public class Main extends ApplicationAdapter {
                         attacker.triggerAttack(attack.itemId);
                     });
                 } else if (object instanceof InventorySync sync) {
-
-                    if (sync.itemIds == null
-                        || sync.quantities == null
-                        || sync.itemIds.length != Inventory.SLOT_COUNT
-                        || sync.quantities.length != Inventory.SLOT_COUNT) {
-                        return;
-                    }
-
-                    ItemStack[] slots = new ItemStack[Inventory.SLOT_COUNT];
-
-                    try {
-                        for (int i = 0; i < Inventory.SLOT_COUNT; i++) {
-                            String itemId = sync.itemIds[i];
-                            int quantity = sync.quantities[i];
-
-                            if (itemId == null) {
-                                if (quantity != 0) {
-                                    return;
-                                }
-                            } else {
-                                slots[i] = new ItemStack(itemId, quantity);
-                            }
-                        }
-                    } catch (IllegalArgumentException e) {
-                        return;
-                    }
+                    int recipientId = connection.getID();
 
                     Gdx.app.postRunnable(() -> {
-                        if (!connection.isConnected()) {
+                        if (!isConnected
+                            || !connection.isConnected()
+                            || playerId != recipientId) {
+
                             return;
                         }
 
-                        Inventory inventory = player.getInventory();
-
-                        for (int i = 0; i < Inventory.SLOT_COUNT; i++) {
-                            inventory.setSlot(i, slots[i]);
+                        if (inventoryController.apply(sync)) {
+                            craftingMenu.refresh();
                         }
-                        craftingMenu.refresh();
                     });
+
                 } else if (object instanceof CraftResult result) {
                     if (result.success) {
                         System.out.println(
@@ -518,7 +502,14 @@ public class Main extends ApplicationAdapter {
             }
         });
     }
+    private void sendInventoryMove(MoveItemRequest request) {
+        if (isConnected
+            && gameState == GameState.PLAYING
+            && player.getStats().getHealth() > 0) {
 
+            client.sendTCP(request);
+        }
+    }
     private void connectToServer() {
         if (gameState == GameState.CONNECTING || isConnected) {
             return;
@@ -538,6 +529,7 @@ public class Main extends ApplicationAdapter {
             mobRenderer.clearTracked();
         }
         gameState = GameState.CONNECTING;
+        inventoryController.reset();
         connectionError = null;
         chunks = List.of();
 

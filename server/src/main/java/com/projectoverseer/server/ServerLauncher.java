@@ -78,6 +78,7 @@ import com.projectoverseer.shared.player.JoinRequest;
 import com.projectoverseer.shared.player.JoinRejected;
 import com.projectoverseer.server.player.PlayerAdmission;
 import com.projectoverseer.server.weather.WeatherSystem;
+import com.projectoverseer.shared.Network.MoveItemRequest;
 
 
 /** Launches the server application. */
@@ -800,6 +801,20 @@ public class ServerLauncher {
                                 + " destroyed campfire at "
                                 + punch.tileX + ", " + punch.tileY
                         );
+                    } else if (object instanceof MoveItemRequest request) {
+                        Inventory inventory = playerInventories.get(connection.getID());
+
+                        if (inventory == null) return;
+
+                        if (request.expectedRevision == inventory.getRevision()) {
+                            inventory.tryMoveItem(
+                                request.fromSlot,
+                                request.toSlot
+                            );
+                        }
+
+                        sendInventorySync(connection, inventory);
+
                     } else if (object instanceof CraftRequest request) {
                         int playerId = connection.getID();
                         Inventory inventory = playerInventories.get(playerId);
@@ -925,13 +940,19 @@ public class ServerLauncher {
         return packet;
     }
 
-    private static void sendInventorySync(Connection connection, Inventory inventory) {
+    private static void sendInventorySync(
+        Connection connection,
+        Inventory inventory
+    ) {
         InventorySync sync = new InventorySync();
+
+        sync.revision = inventory.getRevision();
         sync.itemIds = new String[Inventory.SLOT_COUNT];
         sync.quantities = new int[Inventory.SLOT_COUNT];
 
         for (int i = 0; i < Inventory.SLOT_COUNT; i++) {
             ItemStack stack = inventory.getSlot(i);
+
             if (stack != null) {
                 sync.itemIds[i] = stack.itemId();
                 sync.quantities[i] = stack.quantity();

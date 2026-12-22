@@ -56,6 +56,50 @@ public final class Inventory {
         setSlot(index, null);
     }
 
+    public boolean tryMoveItem(int fromSlot, int toSlot) {
+        if (!isValidSlot(fromSlot) || !isValidSlot(toSlot) || fromSlot == toSlot) {
+            return false;
+        }
+
+        ItemStack source = slots[fromSlot];
+
+        if (source == null) {
+            return false;
+        }
+
+        ItemStack target = slots[toSlot];
+
+        if (target == null || !source.itemId().equals(target.itemId())) {
+            setSlot(fromSlot, target);
+            setSlot(toSlot, source);
+            return true;
+        }
+
+        String itemId = source.itemId();
+        int space = ItemStack.maxStackSize(itemId) - target.quantity();
+
+        if (space == 0) {
+            return false;
+        }
+
+        int moved = Math.min(source.quantity(), space);
+        int remaining = source.quantity() - moved;
+
+        ItemStack remainder = remaining == 0
+            ? null
+            : new ItemStack(itemId, remaining);
+
+        ItemStack merged = new ItemStack(
+            itemId,
+            target.quantity() + moved
+        );
+
+        setSlot(fromSlot, remainder);
+        setSlot(toSlot, merged);
+
+        return true;
+    }
+
     public boolean tryConsumeHotbarItem(int index, String expectedItemId) {
         if (!isHotbarSlot(index)) {
             return false;
@@ -149,8 +193,12 @@ public final class Inventory {
         return revision;
     }
 
+    public static boolean isValidSlot(int index) {
+        return index >= 0 && index < SLOT_COUNT;
+    }
+
     private static void checkIndex(int index) {
-        if (index < 0 || index >= SLOT_COUNT) {
+        if (!isValidSlot(index)) {
             throw new IndexOutOfBoundsException(
                 "Invalid inventory slot: " + index
             );
