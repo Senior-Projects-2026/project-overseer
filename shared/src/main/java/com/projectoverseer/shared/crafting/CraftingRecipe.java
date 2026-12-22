@@ -73,41 +73,4 @@ public enum CraftingRecipe {
         return itemId == null ? null : BY_ID.get(itemId);
     }
 
-    private int costOf(ItemType type) {
-        for (Ingredient ingredient : ingredients) {
-            if (ingredient.type() == type) {
-                return ingredient.quantity();
-            }
-        }
-
-        return 0;
-    }
-
-    public int getWoodCost() {
-        return costOf(WOOD);
-    }
-
-    public int getStoneCost() {
-        return costOf(STONE);
-    }
-
-    public boolean canCraft(int wood, int stone) {
-        if (wood < 0 || stone < 0) {
-            return false;
-        }
-
-        for (Ingredient ingredient : ingredients) {
-            int available = switch (ingredient.type()) {
-                case WOOD -> wood;
-                case STONE -> stone;
-                default -> 0;
-            };
-
-            if (available < ingredient.quantity()) {
-                return false;
-            }
-        }
-
-        return true;
-    }
 }
