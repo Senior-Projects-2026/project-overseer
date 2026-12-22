@@ -1,15 +1,6 @@
 package com.projectoverseer;
 
-import java.io.IOException;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
-import com.badlogic.gdx.ApplicationAdapter;
-import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.Input;
+import com.badlogic.gdx.*;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
@@ -18,67 +9,30 @@ import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.Timer;
 import com.badlogic.gdx.utils.viewport.FitViewport;
-import com.badlogic.gdx.InputAdapter;
-import com.badlogic.gdx.InputMultiplexer;
-
 import com.esotericsoftware.kryonet.Client;
 import com.esotericsoftware.kryonet.Connection;
 import com.esotericsoftware.kryonet.Listener;
-
 import com.projectoverseer.config.ClientConfig;
 import com.projectoverseer.entities.Player;
 import com.projectoverseer.environment.DayNightRenderer;
 import com.projectoverseer.environment.WeatherRenderer;
-import com.projectoverseer.gameplay.Inventory;
-import com.projectoverseer.gameplay.ItemStack;
+import com.projectoverseer.gameplay.InventoryController;
 import com.projectoverseer.shared.Network;
-import com.projectoverseer.shared.Network.AttackAccepted;
-import com.projectoverseer.shared.Network.AttackRequest;
-import com.projectoverseer.shared.Network.BerryBushUpdated;
-import com.projectoverseer.shared.Network.CampfireHit;
-import com.projectoverseer.shared.Network.CampfireRemoved;
-import com.projectoverseer.shared.Network.CampfireUpdated;
-import com.projectoverseer.shared.Network.CollectBerryBush;
-import com.projectoverseer.shared.Network.ConsumeItemRequest;
-import com.projectoverseer.shared.Network.CraftRequest;
-import com.projectoverseer.shared.Network.CraftResult;
-import com.projectoverseer.shared.Network.GameEnd;
-import com.projectoverseer.shared.Network.InventorySync;
-import com.projectoverseer.shared.Network.MobSnapshot;
-import com.projectoverseer.shared.Network.MobSync;
-import com.projectoverseer.shared.Network.Ping;
-import com.projectoverseer.shared.Network.PlayerHealth;
-import com.projectoverseer.shared.Network.PlayerHunger;
-import com.projectoverseer.shared.Network.PlayerLeft;
-import com.projectoverseer.shared.Network.PlayerPosition;
-import com.projectoverseer.shared.Network.PositionUpdate;
-import com.projectoverseer.shared.Network.PunchCampfire;
-import com.projectoverseer.shared.Network.PunchRock;
-import com.projectoverseer.shared.Network.PunchTree;
-import com.projectoverseer.shared.Network.RespawnRequest;
-import com.projectoverseer.shared.Network.RockHit;
-import com.projectoverseer.shared.Network.RockRemoved;
-import com.projectoverseer.shared.Network.TimeSync;
-import com.projectoverseer.shared.Network.TreeHit;
-import com.projectoverseer.shared.Network.TreeRemoved;
-import com.projectoverseer.shared.Network.WeatherSync;
-import com.projectoverseer.shared.Network.Welcome;
+import com.projectoverseer.shared.Network.*;
+import com.projectoverseer.shared.chat.ChatMessage;
+import com.projectoverseer.shared.player.JoinRejected;
+import com.projectoverseer.shared.player.JoinRequest;
+import com.projectoverseer.shared.player.PlayerName;
 import com.projectoverseer.shared.world.*;
 import com.projectoverseer.shared.world.generation.WorldGenerator;
-import com.projectoverseer.ui.CraftingMenu;
-import com.projectoverseer.ui.GameHUD;
-import com.projectoverseer.ui.MainMenu;
-import com.projectoverseer.ui.RespawnScreen;
-import com.projectoverseer.world.TileRenderer;
+import com.projectoverseer.ui.*;
 import com.projectoverseer.world.MobRenderer;
+import com.projectoverseer.world.TileRenderer;
 import com.projectoverseer.world.WorldObjectRenderer;
-import com.projectoverseer.shared.chat.ChatMessage;
-import com.projectoverseer.ui.ChatUI;
-import com.projectoverseer.shared.player.JoinRequest;
-import com.projectoverseer.shared.player.JoinRejected;
-import com.projectoverseer.shared.player.PlayerName;
-import com.projectoverseer.gameplay.InventoryController;
-import com.projectoverseer.shared.Network.MoveItemRequest;
+import com.projectoverseer.ui.InventoryMenu;
+
+import java.io.IOException;
+import java.util.*;
 
 
 /**
@@ -125,6 +79,7 @@ public class Main extends ApplicationAdapter {
     private GameHUD hud;
     private CraftingMenu craftingMenu;
     private InventoryController inventoryController;
+    private InventoryMenu inventoryMenu;
     private ChatUI chatUI;
     private InputMultiplexer gameplayInput;
 
@@ -168,6 +123,13 @@ public class Main extends ApplicationAdapter {
             itemIcons
         );
 
+        inventoryMenu = new InventoryMenu(
+            hud,
+            player.getInventory(),
+            inventoryController,
+            itemIcons
+        );
+
         craftingMenu = new CraftingMenu(
             hud.getStage(),
             player.getInventory(),
@@ -197,6 +159,7 @@ public class Main extends ApplicationAdapter {
                     if (character == '/'
                         && gameState == GameState.PLAYING
                         && !craftingMenu.isOpen()
+                        && !inventoryMenu.isOpen()
                         && !chatUI.isTyping()) {
 
                         chatUI.open();
@@ -287,6 +250,11 @@ public class Main extends ApplicationAdapter {
                     GameEnd end = (GameEnd) object;
                     if (end.isVictory) {
                         Gdx.app.postRunnable(() -> {
+                            if (gameState == GameState.DEAD) {
+                                respawnScreen.hide();
+                            }
+
+                            inventoryMenu.hide();
                             gameState = GameState.VICTORY;
                         });
                     }
@@ -368,7 +336,7 @@ public class Main extends ApplicationAdapter {
                             Gdx.app.log("Combat", "Death detected. Current state: " + gameState);
                             player.setRemoteState(health.x, health.y, player.getDirection(), false);
                             gameState = GameState.DEAD;
-                            inventoryController.cancelMove();
+                            inventoryMenu.hide();
                             craftingMenu.hide();
                             chatUI.close();
                             respawnScreen.show();
@@ -417,9 +385,9 @@ public class Main extends ApplicationAdapter {
 
                         if (inventoryController.apply(sync)) {
                             craftingMenu.refresh();
+                            inventoryMenu.refresh();
                         }
                     });
-
                 } else if (object instanceof CraftResult result) {
                     if (result.success) {
                         System.out.println(
@@ -574,6 +542,10 @@ public class Main extends ApplicationAdapter {
             welcomeTimeout.cancel();
         }
 
+        if (inventoryMenu != null) {
+            inventoryMenu.hide();
+        }
+
         if (craftingMenu != null) {
             craftingMenu.hide();
         }
@@ -624,6 +596,38 @@ public class Main extends ApplicationAdapter {
             + welcome.generatorVersion + ", chunks " + chunks.size());
     }
 
+    private boolean updateGameplayInput() {
+        if (!isConnected
+            || gameState != GameState.PLAYING
+            || chatUI.isTyping()) {
+
+            return false;
+        }
+
+        if (inventoryMenu.isOpen()) {
+            if (Gdx.input.isKeyJustPressed(Input.Keys.E)
+                || Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+
+                inventoryMenu.hide();
+            }
+
+            return false;
+        }
+
+        if (!craftingMenu.isOpen()
+            && Gdx.input.isKeyJustPressed(Input.Keys.E)) {
+
+            inventoryMenu.show();
+            return false;
+        }
+
+        if (Gdx.input.isKeyJustPressed(Input.Keys.C)) {
+            craftingMenu.toggle();
+            return false;
+        }
+
+        return !craftingMenu.isOpen();
+    }
 
     private void handlePrimaryAction() {
         if (gameState != GameState.PLAYING
@@ -741,19 +745,11 @@ public class Main extends ApplicationAdapter {
             return;
         }
 
-        if (gameState == GameState.PLAYING
-            && !chatUI.isTyping()
-            && Gdx.input.isKeyJustPressed(Input.Keys.C)) {
-
-            craftingMenu.toggle();
-        }
-
         if (gameState == GameState.DEAD) {
             respawnScreen.render(Gdx.graphics.getDeltaTime());
             return;
         }
-        boolean allowGameplayInput =
-            !chatUI.isTyping() && !craftingMenu.isOpen();
+        boolean allowGameplayInput = updateGameplayInput();
         player.update(chunks, allowGameplayInput);
         updateLoadedChunks();
 
@@ -807,8 +803,10 @@ public class Main extends ApplicationAdapter {
         camera.position.y = Math.round(camera.position.y) + shakeY;
 
         camera.update();
-        handlePrimaryAction();
-        handleSecondaryAction();
+        if (allowGameplayInput) {
+            handlePrimaryAction();
+            handleSecondaryAction();
+        }
 
         // Making the entire screen black for black screen borders
         Gdx.gl.glClearColor(0, 0, 0, 1);
@@ -986,6 +984,7 @@ public class Main extends ApplicationAdapter {
         if (worldObjectRenderer != null) worldObjectRenderer.dispose();
         if (mobRenderer != null) mobRenderer.dispose();
         if (dayNightRenderer != null) dayNightRenderer.dispose();
+        if (inventoryMenu != null) inventoryMenu.dispose();
         if (craftingMenu != null) craftingMenu.dispose();
         if (chatUI != null) chatUI.dispose();
         if (hud != null) hud.dispose();

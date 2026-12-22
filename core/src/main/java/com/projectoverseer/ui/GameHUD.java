@@ -52,6 +52,7 @@ public final class GameHUD implements Disposable {
     private final PlayerStats stats;
     private final Inventory inventory;
     private final Stage stage;
+    private final Table anchor = new Table();
     private final BitmapFont font;
 
     private final Texture normalSlotTexture;
@@ -171,8 +172,6 @@ public final class GameHUD implements Disposable {
             .row();
 
         content.add(hotbarRow);
-
-        Table anchor = new Table();
 
         anchor.setFillParent(true);
         anchor.bottom();
@@ -348,6 +347,10 @@ public final class GameHUD implements Disposable {
         if (points >= 2) return FULL;
         if (points == 1) return HALF;
         return EMPTY;
+    }
+
+    public void bringToFront() {
+        anchor.toFront();
     }
 
     public Stage getStage() {
