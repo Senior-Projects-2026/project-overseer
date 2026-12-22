@@ -46,7 +46,7 @@ public class WeatherSystem {
         System.out.println("SERVER: Weather changed to " + type);
         broadcaster.accept(new WeatherSync(type));
 
-        if (type == WeatherType.RAIN || type == WeatherType.SNOW) {
+        if (type.extinguishesCampfires()) {
             extinguishAllCampfires(loadedChunks, broadcaster, extinguishedTracking);
         }
     }
