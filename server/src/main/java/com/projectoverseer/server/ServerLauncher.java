@@ -80,6 +80,12 @@ import com.projectoverseer.server.player.PlayerAdmission;
 import com.projectoverseer.server.weather.WeatherSystem;
 import com.projectoverseer.shared.Network.MoveItemRequest;
 import com.projectoverseer.server.gathering.RockDrops;
+import java.util.function.Consumer;
+
+import com.projectoverseer.server.placement.PlacementHandler;
+import com.projectoverseer.server.placement.PlacementService;
+import com.projectoverseer.shared.placement.PlacementMap;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlaceObjectRequest;
 
 
 /** Launches the server application. */
@@ -160,13 +166,19 @@ public class ServerLauncher {
 
         PlayerAdmission playerAdmission = new PlayerAdmission();
 
-        ChatService chatService = new ChatService(message -> {
+        Consumer<Object> broadcastToRegistered = packet -> {
             for (Connection recipient : server.getConnections()) {
-                if (playerAdmission.isRegistered(recipient.getID())) {
-                    recipient.sendTCP(message);
+                if (recipient.isConnected()
+                    && playerAdmission.isRegistered(recipient.getID())) {
+
+                    recipient.sendTCP(packet);
                 }
             }
-        });
+        };
+
+        ChatService chatService = new ChatService(
+            broadcastToRegistered::accept
+        );
 
 
         players = new HashMap<>();
@@ -195,6 +207,22 @@ public class ServerLauncher {
         List<CampfireRemoved> destroyedCampfires = new ArrayList<>();
         weatherSystem = new WeatherSystem();
         extinguishedCampfires = new ArrayList<>();
+        PlacementMap placements = new PlacementMap();
+
+        PlacementService placementService = new PlacementService(
+            placements,
+            ServerLauncher::findChunk,
+            weatherSystem::current
+        );
+
+        PlacementHandler placementHandler = new PlacementHandler(
+            placementService,
+            combatPlayers,
+            playerInventories,
+            aiSystem.getEntities(),
+            ServerLauncher::sendInventorySync,
+            broadcastToRegistered::accept
+        );
 
         server.addListener(new Listener() {
 
@@ -295,13 +323,22 @@ public class ServerLauncher {
                             connection.sendTCP(updated);
                         }
 
+                        placementHandler.syncTo(connection);
+
                         return;
                     }
 
                     if (!playerAdmission.isRegistered(connection.getID())) {
                         return;
                     }
+
+                    if (object instanceof PlaceObjectRequest request) {
+                        placementHandler.handle(connection, request);
+                        return;
+                    }
+
                     CombatPlayer combatPlayer = combatPlayers.get(connection.getID());
+
                     if (combatPlayer == null) return;
 
                     if (object instanceof ChatMessage message) {
@@ -882,14 +919,14 @@ public class ServerLauncher {
                     players.remove(playerId);
                     if (joined) {
                         PlayerLeft left = new PlayerLeft(playerId);
-                        ServerPlayerTarget aiPlayer = aiPlayers.remove(connection.getID());
-                        if (aiPlayer != null) aiPlayer.disconnect();
 
-                        for (Connection recipient : server.getConnections()) {
-                            if (playerAdmission.isRegistered(recipient.getID())) {
-                                recipient.sendTCP(left);
-                            }
+                        ServerPlayerTarget aiPlayer = aiPlayers.remove(connection.getID());
+
+                        if (aiPlayer != null) {
+                            aiPlayer.disconnect();
                         }
+
+                        broadcastToRegistered.accept(left);
                     }
                     if (playerAdmission.isEmpty() && gameStarted) {
                         gameStarted = false;

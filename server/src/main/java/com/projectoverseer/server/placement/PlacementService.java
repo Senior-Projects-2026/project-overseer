@@ -9,6 +9,7 @@ import com.projectoverseer.shared.placement.PlacementMap;
 import com.projectoverseer.shared.placement.PlacementResult;
 import com.projectoverseer.shared.placement.PlacementRules;
 import com.projectoverseer.shared.world.WeatherType;
+import java.util.List;
 
 import java.util.function.Supplier;
 
@@ -43,6 +44,10 @@ public final class PlacementService {
             .mapToLong(PlacedObject::id)
             .max()
             .orElse(0L);
+    }
+
+    public List<PlacedObject> snapshot() {
+        return placements.snapshot();
     }
 
     public Result tryPlace(

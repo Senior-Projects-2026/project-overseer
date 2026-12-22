@@ -1,0 +1,141 @@
+package com.projectoverseer.server.placement;
+
+import com.esotericsoftware.kryonet.Connection;
+import com.projectoverseer.gameplay.Inventory;
+import com.projectoverseer.server.ai.AiEntity;
+import com.projectoverseer.server.combat.CombatPlayer;
+import com.projectoverseer.shared.placement.PlacedObject;
+import com.projectoverseer.shared.placement.PlacementActors;
+import com.projectoverseer.shared.placement.PlacementKey.Bounds;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlaceObjectRequest;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectSync;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacementRejected;
+import com.projectoverseer.shared.placement.PlacementResult;
+
+import java.util.Collection;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+import static com.projectoverseer.shared.placement.PlacementResult.*;
+
+public final class PlacementHandler {
+
+    private final PlacementService service;
+    private final Map<Integer, CombatPlayer> players;
+    private final Map<Integer, Inventory> inventories;
+    private final Collection<AiEntity> mobs;
+    private final BiConsumer<Connection, Inventory> syncInventory;
+    private final Consumer<PlacedObjectSync> broadcast;
+
+    public PlacementHandler(
+        PlacementService service,
+        Map<Integer, CombatPlayer> players,
+        Map<Integer, Inventory> inventories,
+        Collection<AiEntity> mobs,
+        BiConsumer<Connection, Inventory> syncInventory,
+        Consumer<PlacedObjectSync> broadcast
+    ) {
+        this.service = service;
+        this.players = players;
+        this.inventories = inventories;
+        this.mobs = mobs;
+        this.syncInventory = syncInventory;
+        this.broadcast = broadcast;
+    }
+
+    public void handle(
+        Connection connection,
+        PlaceObjectRequest request
+    ) {
+        int playerId = connection.getID();
+        CombatPlayer player = players.get(playerId);
+
+        if (!connection.isConnected()
+            || player == null
+            || !player.isAlive()) {
+            return;
+        }
+
+        if (!player.isPositioned()) {
+            connection.sendTCP(
+                new PlacementRejected(
+                    request.key(),
+                    INVALID_POSITION
+                )
+            );
+            return;
+        }
+
+        Inventory inventory = inventories.get(playerId);
+
+        PlacementService.Result result = service.tryPlace(
+            actorsFor(player),
+            inventory,
+            request.selectedSlot(),
+            request.expected(),
+            request.key()
+        );
+
+        PlacementResult status = result.status();
+
+        if (!status.isValid()) {
+            connection.sendTCP(
+                new PlacementRejected(
+                    request.key(),
+                    status
+                )
+            );
+
+            if (inventory != null
+                && (status == MISSING_ITEM
+                || status == ITEM_MISMATCH)) {
+
+                syncInventory.accept(connection, inventory);
+            }
+
+            return;
+        }
+
+        syncInventory.accept(connection, inventory);
+
+        broadcast.accept(
+            new PlacedObjectSync(result.object())
+        );
+    }
+
+    public void syncTo(Connection connection) {
+        for (PlacedObject object : service.snapshot()) {
+            connection.sendTCP(
+                new PlacedObjectSync(object)
+            );
+        }
+    }
+
+    private PlacementActors actorsFor(CombatPlayer player) {
+        Iterable<Bounds> others = () -> players.values().stream()
+            .filter(other -> other.playerId() != player.playerId())
+            .filter(CombatPlayer::isAlive)
+            .filter(CombatPlayer::isPositioned)
+            .map(other -> PlacementActors.playerFeet(
+                other.x(),
+                other.y()
+            ))
+            .iterator();
+
+        Iterable<Bounds> livingMobs = () -> mobs.stream()
+            .filter(AiEntity::isAlive)
+            .map(mob -> PlacementActors.mobBounds(
+                mob.getPosition().x,
+                mob.getPosition().y
+            ))
+            .iterator();
+
+        return new PlacementActors(
+            player.x(),
+            player.y(),
+            others,
+            livingMobs
+        );
+    }
+}
