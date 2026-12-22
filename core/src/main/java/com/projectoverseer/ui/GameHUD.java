@@ -11,7 +11,6 @@ import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
-import com.badlogic.gdx.scenes.scene2d.ui.Stack;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
 import com.badlogic.gdx.scenes.scene2d.utils.Drawable;
@@ -20,27 +19,22 @@ import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.scenes.scene2d.ui.TextField;
 
-import com.projectoverseer.ItemIconRegistry;
-import com.projectoverseer.shared.items.ItemType;
 import com.projectoverseer.Assets;
+import com.projectoverseer.ItemIconRegistry;
 import com.projectoverseer.config.ClientConfig;
 import com.projectoverseer.gameplay.Inventory;
-import com.projectoverseer.gameplay.ItemStack;
 import com.projectoverseer.gameplay.PlayerStats;
 
 public final class GameHUD implements Disposable {
     private static final int ICON_COUNT = 10;
     private static final int ICON_SIZE = 13;
 
-    private static final int SLOT_SIZE = 30;
+    private static final int SLOT_SIZE = InventorySlotView.SIZE;
     private static final int SLOT_GAP = 2;
 
     private static final int EMPTY = 0;
     private static final int HALF = 1;
     private static final int FULL = 2;
-
-    private final Image[] itemImages =
-        new Image[Inventory.HOTBAR_SIZE];
 
     private final ItemIconRegistry itemIcons;
 
@@ -55,7 +49,6 @@ public final class GameHUD implements Disposable {
     private final Drawable[] heartIcons = new Drawable[3];
     private final Drawable[] foodIcons = new Drawable[3];
 
-
     private final PlayerStats stats;
     private final Inventory inventory;
     private final Stage stage;
@@ -63,36 +56,47 @@ public final class GameHUD implements Disposable {
 
     private final Texture normalSlotTexture;
     private final Texture selectedSlotTexture;
-    private final Drawable normalSlot;
-    private final Drawable selectedSlot;
+    private final InventorySlotView.Style slotStyle;
 
     private final Image[] hearts = new Image[ICON_COUNT];
     private final Image[] food = new Image[ICON_COUNT];
 
-    private final Table[] slotTables =
-        new Table[Inventory.HOTBAR_SIZE];
+    private final InventorySlotView[] hotbarSlots =
+        new InventorySlotView[Inventory.HOTBAR_SIZE];
 
-    private final Label[] itemLabels =
-        new Label[Inventory.HOTBAR_SIZE];
-
-    private final Label[] quantityLabels =
-        new Label[Inventory.HOTBAR_SIZE];
+    private boolean hotbarInputEnabled = true;
 
     private int shownHealth = -1;
     private int shownHunger = -1;
     private int shownSelected = -1;
     private int shownRevision = -1;
 
-    public GameHUD(PlayerStats stats, Inventory inventory, ItemIconRegistry itemIcons) {
+    public GameHUD(
+        PlayerStats stats,
+        Inventory inventory,
+        ItemIconRegistry itemIcons
+    ) {
         this.itemIcons = itemIcons;
         this.stats = stats;
         this.inventory = inventory;
-        int viewportWidth = ClientConfig.getInt("ui.hud.viewport.width", 640);
-        int viewportHeight = ClientConfig.getInt("ui.hud.viewport.height", 360);
-        stage = new Stage(new FitViewport(viewportWidth, viewportHeight));
+
+        int viewportWidth = ClientConfig.getInt(
+            "ui.hud.viewport.width", 640
+        );
+
+        int viewportHeight = ClientConfig.getInt(
+            "ui.hud.viewport.height", 360
+        );
+
+        stage = new Stage(
+            new FitViewport(viewportWidth, viewportHeight)
+        );
 
         font = new BitmapFont();
-        font.getData().setScale(ClientConfig.getFloat("ui.hud.font.scale", 0.65f));
+
+        font.getData().setScale(
+            ClientConfig.getFloat("ui.hud.font.scale", 0.65f)
+        );
 
         heartIcons[EMPTY] = loadIcon(
             Assets.HUD_HEART_EMPTY, 0
@@ -121,15 +125,15 @@ public final class GameHUD implements Disposable {
         normalSlotTexture = createSlotTexture(false);
         selectedSlotTexture = createSlotTexture(true);
 
-        normalSlot = new TextureRegionDrawable(
-            new TextureRegion(normalSlotTexture)
+        slotStyle = new InventorySlotView.Style(
+            new TextureRegionDrawable(
+                new TextureRegion(normalSlotTexture)
+            ),
+            new TextureRegionDrawable(
+                new TextureRegion(selectedSlotTexture)
+            ),
+            new Label.LabelStyle(font, Color.WHITE)
         );
-        selectedSlot = new TextureRegionDrawable(
-            new TextureRegion(selectedSlotTexture)
-        );
-
-        Label.LabelStyle textStyle =
-            new Label.LabelStyle(font, Color.WHITE);
 
         Table healthRow = new Table();
         Table hungerRow = new Table();
@@ -148,75 +152,12 @@ public final class GameHUD implements Disposable {
         }
 
         Table statsRow = new Table();
+
         statsRow.add(healthRow).left();
         statsRow.add().expandX();
         statsRow.add(hungerRow).right();
 
-        Table hotbarRow = new Table();
-
-        for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
-            final int slotIndex = i;
-
-            Table slot = new Table();
-            slot.setBackground(normalSlot);
-            slot.top();
-            slotTables[i] = slot;
-
-            Label number = new Label(
-                Integer.toString(i + 1), textStyle
-            );
-            number.setFontScale(0.4f);
-            itemLabels[i] = new Label("", textStyle);
-            itemImages[i] = new Image();
-            quantityLabels[i] = new Label("", textStyle);
-
-            Stack slotContent = new Stack();
-
-            Table iconLayer = new Table();
-            iconLayer.add(itemImages[i])
-                .size(24)
-                .padBottom(4);
-
-            slotContent.add(iconLayer);
-
-            Table itemLayer = new Table();
-            itemLayer.add(itemLabels[i]).center();
-
-            slotContent.add(itemLayer);
-            Table keyLayer = new Table();
-            keyLayer.top().left();
-
-            keyLayer.add(number)
-                .padTop(1)
-                .padLeft(2);
-
-            slotContent.add(keyLayer);
-            Table quantityLayer = new Table();
-            quantityLayer.bottom().right();
-
-            quantityLayer.add(quantityLabels[i])
-                .padRight(2)
-                .padBottom(1);
-            slotContent.add(quantityLayer);
-            slot.add(slotContent).grow();
-
-            slot.addListener(new ClickListener() {
-                @Override
-                public void clicked(InputEvent event, float x, float y) {
-                    if (stage.getKeyboardFocus() instanceof TextField) {
-                        return;
-                    }
-
-                    inventory.selectSlot(slotIndex);
-                }
-            });
-
-            hotbarRow.add(slot).size(SLOT_SIZE);
-
-            if (i < Inventory.HOTBAR_SIZE - 1) {
-                hotbarRow.add().width(SLOT_GAP);
-            }
-        }
+        Table hotbarRow = createHotbar();
 
         int hotbarWidth =
             Inventory.HOTBAR_SIZE * SLOT_SIZE
@@ -232,6 +173,7 @@ public final class GameHUD implements Disposable {
         content.add(hotbarRow);
 
         Table anchor = new Table();
+
         anchor.setFillParent(true);
         anchor.bottom();
         anchor.add(content).padBottom(30);
@@ -241,6 +183,44 @@ public final class GameHUD implements Disposable {
         refresh();
     }
 
+    public InventorySlotView createSlotView(int slotIndex) {
+        return new InventorySlotView(
+            slotIndex,
+            itemIcons,
+            slotStyle
+        );
+    }
+
+    private Table createHotbar() {
+        Table row = new Table();
+
+        for (int i = 0; i < hotbarSlots.length; i++) {
+            InventorySlotView slot = createSlotView(i);
+
+            hotbarSlots[i] = slot;
+
+            slot.addListener(new ClickListener() {
+                @Override
+                public void clicked(InputEvent event, float x, float y) {
+                    if (!hotbarInputEnabled
+                        || stage.getKeyboardFocus() instanceof TextField) {
+
+                        return;
+                    }
+
+                    inventory.selectSlot(slot.getSlotIndex());
+                }
+            });
+
+            if (i > 0) {
+                row.add().width(SLOT_GAP);
+            }
+
+            row.add(slot).size(SLOT_SIZE);
+        }
+
+        return row;
+    }
 
     private Drawable loadIcon(String path, int index) {
 
@@ -300,12 +280,13 @@ public final class GameHUD implements Disposable {
         );
     }
 
-
     public void render(float delta) {
         render(delta, true);
     }
 
     public void render(float delta, boolean allowHotbarInput) {
+        hotbarInputEnabled = allowHotbarInput;
+
         if (allowHotbarInput) {
             for (int i = 0; i < NUMBER_KEYS.length; i++) {
                 if (Gdx.input.isKeyJustPressed(NUMBER_KEYS[i])) {
@@ -345,10 +326,9 @@ public final class GameHUD implements Disposable {
         if (shownSelected != inventory.getSelectedSlot()) {
             shownSelected = inventory.getSelectedSlot();
 
-            for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
-                slotTables[i].setBackground(
-                    i == shownSelected
-                        ? selectedSlot : normalSlot
+            for (InventorySlotView slot : hotbarSlots) {
+                slot.setSelected(
+                    slot.getSlotIndex() == shownSelected
                 );
             }
         }
@@ -356,32 +336,12 @@ public final class GameHUD implements Disposable {
         if (shownRevision != inventory.getRevision()) {
             shownRevision = inventory.getRevision();
 
-            for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
-                refreshSlot(i);
+            for (InventorySlotView slot : hotbarSlots) {
+                slot.setItem(
+                    inventory.getSlot(slot.getSlotIndex())
+                );
             }
         }
-    }
-
-    private void refreshSlot(int index) {
-        ItemStack item = inventory.getSlot(index);
-        String id = item == null ? "" : item.itemId();
-
-        Drawable icon = itemIcons.drawable(ItemType.fromId(id));
-
-        itemImages[index].setDrawable(icon);
-        itemImages[index].setVisible(icon != null);
-
-        itemLabels[index].setText(
-            icon == null
-                ? id.substring(0, Math.min(6, id.length()))
-                : ""
-        );
-
-        quantityLabels[index].setText(
-            item != null && item.quantity() > 1
-                ? Integer.toString(item.quantity())
-                : ""
-        );
     }
 
     private static int fillLevel(int points) {
@@ -406,25 +366,30 @@ public final class GameHUD implements Disposable {
         map.setColor(Color.valueOf(
             selected ? "E7BA55" : "647389"
         ));
+
         map.fill();
 
         map.setColor(Color.valueOf("1B2635"));
+
         map.fillRectangle(
             2, 2, SLOT_SIZE - 4, SLOT_SIZE - 4
         );
 
         map.setColor(Color.valueOf("2B3A4B"));
+
         map.fillRectangle(
             4, 4, SLOT_SIZE - 8, SLOT_SIZE - 8
         );
 
         Texture texture = new Texture(map);
+
         texture.setFilter(
             Texture.TextureFilter.Nearest,
             Texture.TextureFilter.Nearest
         );
 
         map.dispose();
+
         return texture;
     }
 
