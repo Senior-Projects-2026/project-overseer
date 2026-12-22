@@ -21,7 +21,12 @@ public enum CraftingRecipe {
     SWORD(ItemType.SWORD, 1, new Ingredient(WOOD, 1), new Ingredient(STONE, 2)),
     CAMPFIRE(ItemType.CAMPFIRE, 1, new Ingredient(WOOD, 5), new Ingredient(STONE, 3)),
     WOODEN_FENCE(ItemType.WOODEN_FENCE, 1, new Ingredient(WOOD, 6)),
-    STONE_WALL(ItemType.STONE_WALL, 1, new Ingredient(STONE, 6));
+    STONE_WALL(ItemType.STONE_WALL, 1, new Ingredient(STONE, 6)),
+    FENCE_GATE(ItemType.FENCE_GATE, 1, new Ingredient(WOOD, 4)),
+    LIGHTER(ItemType.LIGHTER, 1, new Ingredient(STONE, 3)),
+    FURNACE(ItemType.FURNACE,
+    1, new Ingredient(STONE, 8)),
+    TORCH(ItemType.TORCH, 1, new Ingredient(WOOD, 1), new Ingredient(ItemType.COAL, 1));
 
     private static final Map<String, CraftingRecipe> BY_ID = Arrays.stream(values())
         .collect(Collectors.toUnmodifiableMap(CraftingRecipe::getItemId, Function.identity()));

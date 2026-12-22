@@ -79,6 +79,7 @@ import com.projectoverseer.shared.player.JoinRejected;
 import com.projectoverseer.server.player.PlayerAdmission;
 import com.projectoverseer.server.weather.WeatherSystem;
 import com.projectoverseer.shared.Network.MoveItemRequest;
+import com.projectoverseer.server.gathering.RockDrops;
 
 
 /** Launches the server application. */
@@ -597,7 +598,7 @@ public class ServerLauncher {
                             return;
                         }
 
-                        if (inventory.addItem("stone", 1) != 0) {
+                        if (!RockDrops.tryCollect(inventory, punch.selectedSlot, Math::random)) {
                             return;
                         }
                         rockHits.remove(rockId);

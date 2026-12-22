@@ -17,10 +17,15 @@ public final class Assets {
     public static final String ITEM_SWORD = "ui/items/dagger.png";
     public static final String ITEM_WOOD = "ui/items/wood.png";
     public static final String ITEM_STONE = "ui/items/stone.png";
+    public static final String ITEM_COAL = "ui/items/coal.png";
     public static final String ITEM_BERRY = "ui/items/berry.png";
     public static final String ITEM_CAMPFIRE = "ui/items/campfire.png";
     public static final String ITEM_WOODEN_FENCE = "ui/items/fence.png";
     public static final String ITEM_STONE_WALL = "ui/items/stone_wall.png";
+    public static final String ITEM_FENCE_GATE = "ui/items/fence_gate.png";
+    public static final String ITEM_LIGHTER = "ui/items/lighter.png";
+    public static final String ITEM_FURNACE = "ui/items/furnace.png";
+    public static final String ITEM_TORCH = "ui/items/torch.png";
 
     // --- HUD ---
     public static final String HUD_HEART_EMPTY = "ui/hud/health/container.png";

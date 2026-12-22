@@ -14,7 +14,12 @@ public enum ItemType {
     SWORD("sword", "Sword", Category.WEAPON, 1),
     CAMPFIRE("campfire", "Campfire", Category.STRUCTURE, 1),
     WOODEN_FENCE("wooden_fence", "Wooden Fence", Category.STRUCTURE, 16),
-    STONE_WALL("stone_wall", "Stone Wall", Category.STRUCTURE, 16);
+    STONE_WALL("stone_wall", "Stone Wall", Category.STRUCTURE, 16),
+    FENCE_GATE("fence_gate", "Fence Gate", Category.STRUCTURE, 16),
+    LIGHTER("lighter", "Lighter", Category.TOOL, 1),
+    FURNACE("furnace", "Furnace", Category.STRUCTURE, 1),
+    COAL("coal", "Coal", Category.MATERIAL),
+    TORCH("torch", "Torch", Category.STRUCTURE, 16);
 
     public enum Category {
         MATERIAL, FOOD, TOOL, WEAPON, STRUCTURE

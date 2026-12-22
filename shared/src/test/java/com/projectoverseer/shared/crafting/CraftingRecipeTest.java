@@ -126,4 +126,37 @@ public class CraftingRecipeTest {
             recipe.ingredients()
         );
     }
+    @Test
+    public void placementAndLightingRecipesHaveTheExpectedCosts() {
+        assertRecipe(
+            CraftingRecipe.FENCE_GATE,
+            "fence_gate",
+            1,
+            new Ingredient(WOOD, 4)
+        );
+
+        assertRecipe(
+            CraftingRecipe.LIGHTER,
+            "lighter",
+            1,
+            new Ingredient(STONE, 3)
+        );
+
+        assertRecipe(
+            CraftingRecipe.FURNACE,
+            "furnace",
+            1,
+            new Ingredient(STONE, 8)
+        );
+
+        assertRecipe(
+            CraftingRecipe.TORCH,
+            "torch",
+            1,
+            new Ingredient(WOOD, 1),
+            new Ingredient(ItemType.COAL, 1)
+        );
+
+        assertNull(CraftingRecipe.fromId("coal"));
+    }
 }

@@ -18,19 +18,9 @@ public final class ItemIconRegistry implements Disposable {
     public ItemIconRegistry() {
         try {
             for (ItemType type : ItemType.values()) {
-                Texture texture = new Texture(
-                    Gdx.files.internal(pathFor(type))
-                );
-
-                icons.put(
-                    type,
-                    new TextureRegionDrawable(new TextureRegion(texture))
-                );
-
-                texture.setFilter(
-                    Texture.TextureFilter.Nearest,
-                    Texture.TextureFilter.Nearest
-                );
+                Texture texture = new Texture(Gdx.files.internal(pathFor(type)));
+                icons.put(type, new TextureRegionDrawable(new TextureRegion(texture)));
+                texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
             }
         } catch (RuntimeException e) {
             dispose();
@@ -49,6 +39,11 @@ public final class ItemIconRegistry implements Disposable {
             case CAMPFIRE -> Assets.ITEM_CAMPFIRE;
             case WOODEN_FENCE -> Assets.ITEM_WOODEN_FENCE;
             case STONE_WALL -> Assets.ITEM_STONE_WALL;
+            case FENCE_GATE -> Assets.ITEM_FENCE_GATE;
+            case LIGHTER -> Assets.ITEM_LIGHTER;
+            case FURNACE -> Assets.ITEM_FURNACE;
+            case COAL -> Assets.ITEM_COAL;
+            case TORCH -> Assets.ITEM_TORCH;
         };
     }
 
@@ -65,7 +60,6 @@ public final class ItemIconRegistry implements Disposable {
         for (ItemType type : icons.keySet()) {
             texture(type).dispose();
         }
-
         icons.clear();
     }
 }
