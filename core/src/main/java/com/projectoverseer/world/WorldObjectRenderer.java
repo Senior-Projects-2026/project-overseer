@@ -18,6 +18,9 @@ import com.projectoverseer.entities.Player;
 import com.projectoverseer.shared.Network.MobSnapshot;
 import com.projectoverseer.shared.world.Chunk;
 import com.projectoverseer.shared.world.WorldResource;
+import com.badlogic.gdx.Gdx;
+import com.projectoverseer.ItemIconRegistry;
+import com.projectoverseer.shared.items.ItemType;
 
 
 /** Draws resources, players, and mobs in a common back-to-front ground-Y order. */
@@ -29,8 +32,7 @@ public final class WorldObjectRenderer implements Disposable {
     private final TextureRegion[] rocks;
     private final TextureRegion berryBush;
     private final TextureRegion depletedBush;
-    private final Animation<TextureRegion> campfire;
-    private final TextureRegion campfireExtinguished;
+    private final PlacementTextureRegistry placementTextures;
     private float animationTime;
 
     private static final float TREE_SHAKE_DURATION = 0.18f;
@@ -39,7 +41,7 @@ public final class WorldObjectRenderer implements Disposable {
     private final List<ImpactParticle> impactParticles = new ArrayList<>();
     private final Texture particleTexture;
 
-    public WorldObjectRenderer() {
+    public WorldObjectRenderer(ItemIconRegistry itemIcons) {
         try {
             Pixmap pixel = new Pixmap(4, 4, Pixmap.Format.RGBA8888);
             pixel.setColor(1f, 1f, 1f, 1f);
@@ -47,18 +49,28 @@ public final class WorldObjectRenderer implements Disposable {
             particleTexture = new Texture(pixel);
             pixel.dispose();
             particleTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+
             // Regions remove empty padding in the original generated PNGs without
             // rewriting them. Anchors and world dimensions are in ResourceAppearance.
             tree = load(Assets.WORLD_TREE, 22, 73, 1057, 1308);
+
             rocks = new TextureRegion[]{
                 load(Assets.WORLD_ROCK_1, 346, 278, 759, 609),
                 load(Assets.WORLD_ROCK_2, 48, 228, 1440, 684),
                 load(Assets.WORLD_ROCK_3, 234, 173, 1080, 708)
             };
+
             berryBush = load(Assets.WORLD_BERRY_BUSH, 0, 0, 500, 500);
             depletedBush = load(Assets.WORLD_BUSH, 0, 0, 500, 500);
-            campfire = loadAnimation(Assets.WORLD_CAMPFIRE, 256, 1024, 0.12f);
-            campfireExtinguished = loadCampfireExtinguished(Assets.WORLD_CAMPFIRE_EXTINGUISHED, 3);
+
+            placementTextures = new PlacementTextureRegistry(
+                (type, path) -> loadPlacement(itemIcons, type, path),
+                loadAnimation(Assets.WORLD_CAMPFIRE, 256, 1024, 0.12f),
+                loadCampfireExtinguished(
+                    Assets.WORLD_CAMPFIRE_EXTINGUISHED,
+                    3
+                )
+            );
         } catch (RuntimeException e) {
             dispose();
             throw e;
@@ -98,30 +110,77 @@ public final class WorldObjectRenderer implements Disposable {
         batch.setColor(1f, 1f, 1f, 1f);
     }
 
-    private TextureRegion load(String path, int x, int y, int width, int height) {
-        Texture texture = new Texture(path);
-        textures.add(texture);
-        texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        return new TextureRegion(texture, x, y, width, height);
+    private TextureRegion loadPlacement(
+        ItemIconRegistry icons,
+        ItemType type,
+        String path
+    ) {
+        if (!Gdx.files.internal(path).exists()) {
+            Gdx.app.log(
+                "Placement",
+                "Missing " + path + ", using icon for " + type.itemId()
+            );
+
+            return new TextureRegion(icons.texture(type));
+        }
+
+        return new TextureRegion(loadTexture(path));
     }
 
-    private TextureRegion loadCampfireExtinguished(String path, int frameIndex) {
+    private Texture loadTexture(String path) {
         Texture texture = new Texture(path);
-        textures.add(texture);
-        texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        int frameWidth = texture.getWidth() / 6;
-        int frameHeight = texture.getHeight();
-        return new TextureRegion(texture, frameIndex * frameWidth, 0, frameWidth, frameHeight);
-    }
 
-    private Animation<TextureRegion> loadAnimation(String path, int frameWidth, int frameHeight, float frameDuration) {
-        Texture texture = new Texture(path);
         textures.add(texture);
 
         texture.setFilter(
             Texture.TextureFilter.Nearest,
             Texture.TextureFilter.Nearest
         );
+
+        return texture;
+    }
+
+    private TextureRegion load(
+        String path,
+        int x,
+        int y,
+        int width,
+        int height
+    ) {
+        return new TextureRegion(
+            loadTexture(path),
+            x,
+            y,
+            width,
+            height
+        );
+    }
+
+    private TextureRegion loadCampfireExtinguished(
+        String path,
+        int frameIndex
+    ) {
+        Texture texture = loadTexture(path);
+
+        int frameWidth = texture.getWidth() / 6;
+        int frameHeight = texture.getHeight();
+
+        return new TextureRegion(
+            texture,
+            frameIndex * frameWidth,
+            0,
+            frameWidth,
+            frameHeight
+        );
+    }
+
+    private Animation<TextureRegion> loadAnimation(
+        String path,
+        int frameWidth,
+        int frameHeight,
+        float frameDuration
+    ) {
+        Texture texture = loadTexture(path);
 
         TextureRegion[][] frames = TextureRegion.split(
             texture,
@@ -134,6 +193,7 @@ public final class WorldObjectRenderer implements Disposable {
             ];
 
         int index = 0;
+
         for (TextureRegion[] row : frames) {
             for (TextureRegion frame : row) {
                 animationFrames[index++] = frame;
@@ -164,12 +224,19 @@ public final class WorldObjectRenderer implements Disposable {
                 if (!placement.intersects(view)) continue;
                 TextureRegion region = switch (resource.type()) {
                     case TREE -> tree;
+
                     case ROCK -> rocks[ResourceAppearance.rockVariant(
                         resource.tileX(),
                         resource.tileY()
                     )];
-                    case BERRY_BUSH -> resource.count() > 0 ? berryBush : depletedBush;
-                    case CAMPFIRE -> resource.count() > 0 ? campfire.getKeyFrame(animationTime) : campfireExtinguished;
+
+                    case BERRY_BUSH ->
+                        resource.count() > 0 ? berryBush : depletedBush;
+
+                    case CAMPFIRE -> placementTextures.campfireFrame(
+                        resource.count() > 0,
+                        animationTime
+                    );
                 };
 
                 float drawX = placement.x() + getResourceShakeX(resource.tileX(), resource.tileY());

@@ -116,7 +116,8 @@ public class Main extends ApplicationAdapter {
         int camHeight = ClientConfig.getInt("camera.viewport.height", 360);
         viewport = new FitViewport(camWidth, camHeight, camera);
         tileRenderer = new TileRenderer();
-        worldObjectRenderer = new WorldObjectRenderer();
+        itemIcons = new ItemIconRegistry();
+        worldObjectRenderer = new WorldObjectRenderer(itemIcons);
         mobRenderer = new MobRenderer();
         chunks = List.of();
         dayNightRenderer = new DayNightRenderer();

@@ -44,6 +44,16 @@ public final class Assets {
     public static final String WORLD_BUSH = "world/bush.png";
     public static final String WORLD_CAMPFIRE = "world/campfire.png";
     public static final String WORLD_CAMPFIRE_EXTINGUISHED = "world/campfire_extinguished.png";
+    public static final String WORLD_FENCE_X = "world/fence_x.png";
+    public static final String WORLD_FENCE_Y = "world/fence_y.png";
+    public static final String WORLD_STONE_WALL_X = "world/stone_wall_x.png";
+    public static final String WORLD_STONE_WALL_Y = "world/stone_wall_y.png";
+    public static final String WORLD_GATE_X_CLOSED = "world/fence_gate_x_closed.png";
+    public static final String WORLD_GATE_Y_CLOSED = "world/fence_gate_y_closed.png";
+    public static final String WORLD_GATE_X_OPEN = "world/fence_gate_x_open.png";
+    public static final String WORLD_GATE_Y_OPEN = "world/fence_gate_y_open.png";
+    public static final String WORLD_FURNACE = "world/furnace.png";
+    public static final String WORLD_TORCH = "world/torch.png";
 
     // --- Audio ---
     public static final String MUSIC_MENU = "sounds/background/menu_background.mp3";
