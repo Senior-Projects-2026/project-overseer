@@ -30,6 +30,11 @@ import com.projectoverseer.world.MobRenderer;
 import com.projectoverseer.world.TileRenderer;
 import com.projectoverseer.world.WorldObjectRenderer;
 import com.projectoverseer.ui.InventoryMenu;
+import com.projectoverseer.gameplay.PlacementSyncController;
+import com.projectoverseer.shared.placement.PlacementMap;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectSync;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectRemoved;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacementRejected;
 
 import java.io.IOException;
 import java.util.*;
@@ -64,6 +69,10 @@ public class Main extends ApplicationAdapter {
     private final Map<Integer, Player> otherPlayers = new HashMap<>();
     private final Map<Integer, Long> movementRevisions = new HashMap<>();
     private final Map<String, MobSnapshot> mobs = new HashMap<>();
+    private final PlacementMap placements = new PlacementMap();
+    private final PlacementSyncController placementSync =
+        new PlacementSyncController(placements);
+    private volatile long connectionGeneration;
     private TileRenderer tileRenderer;
     private WorldObjectRenderer worldObjectRenderer;
     private MobRenderer mobRenderer;
@@ -373,21 +382,21 @@ public class Main extends ApplicationAdapter {
                         attacker.triggerAttack(attack.itemId);
                     });
                 } else if (object instanceof InventorySync sync) {
-                    int recipientId = connection.getID();
-
-                    Gdx.app.postRunnable(() -> {
-                        if (!isConnected
-                            || !connection.isConnected()
-                            || playerId != recipientId) {
-
-                            return;
-                        }
-
+                    postSessionUpdate(connection, () -> {
                         if (inventoryController.apply(sync)) {
                             craftingMenu.refresh();
                             inventoryMenu.refresh();
                         }
                     });
+                } else if (object instanceof PlacedObjectSync sync) {
+                    postSessionUpdate(connection, () -> placementSync.apply(sync));
+                } else if (object instanceof PlacedObjectRemoved removed) {
+                    postSessionUpdate(connection, () -> placementSync.apply(removed));
+                } else if (object instanceof PlacementRejected rejected) {
+                    postSessionUpdate(connection, () -> Gdx.app.log(
+                        "Placement",
+                        "Rejected " + rejected.key() + " (" + rejected.reason() + ")"
+                    ));
                 } else if (object instanceof CraftResult result) {
                     if (result.success) {
                         System.out.println(
@@ -470,6 +479,23 @@ public class Main extends ApplicationAdapter {
             }
         });
     }
+
+    private void postSessionUpdate(Connection connection, Runnable update) {
+        long generation = connectionGeneration;
+        int recipientId = connection.getID();
+
+        Gdx.app.postRunnable(() -> {
+            if (generation != connectionGeneration
+                || !isConnected
+                || !connection.isConnected()
+                || playerId != recipientId) {
+                return;
+            }
+
+            update.run();
+        });
+    }
+
     private void sendInventoryMove(MoveItemRequest request) {
         if (isConnected
             && gameState == GameState.PLAYING
@@ -488,6 +514,9 @@ public class Main extends ApplicationAdapter {
             menu.show("Please enter a valid player name.");
             return;
         }
+        connectionGeneration++;
+        placementSync.reset();
+
         destroyedResources.clear();
         depletedBerryBushes.clear();
         extinguishedCampfires.clear();
@@ -554,7 +583,7 @@ public class Main extends ApplicationAdapter {
             chatUI.close();
             chatUI.clearHistory();
         }
-
+        placementSync.reset();
         mobs.clear();
         if (mobRenderer != null) {
             mobRenderer.clearTracked();

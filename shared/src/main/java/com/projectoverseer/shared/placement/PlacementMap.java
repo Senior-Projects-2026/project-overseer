@@ -45,6 +45,16 @@ public final class PlacementMap {
         );
     }
 
+    public boolean tryReplace(PlacedObject current, PlacedObject replacement) {
+        return replacement.id() > current.id()
+            && replacement.key().equals(current.key())
+            && objects.replace(current.key(), current, replacement);
+    }
+
+    public void clear() {
+        objects.clear();
+    }
+
     public boolean remove(PlacedObject current) {
         return objects.remove(
             current.key(),
