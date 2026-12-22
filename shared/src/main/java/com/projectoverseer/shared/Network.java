@@ -12,6 +12,7 @@ import com.projectoverseer.shared.chat.ChatMessage;
 import com.esotericsoftware.kryo.Kryo;
 import com.esotericsoftware.kryonet.EndPoint;
 import com.projectoverseer.shared.world.WeatherType;
+import com.projectoverseer.shared.placement.PlacementProtocol;
 
 public class Network {
     // 1. Constants and configuration
@@ -91,6 +92,7 @@ public class Network {
         kryo.register(WeatherType.class);
         kryo.register(WeatherSync.class);
         kryo.register(CampfireUpdated.class);
+        PlacementProtocol.register(kryo);
     }
 
     // 3. DTOs
