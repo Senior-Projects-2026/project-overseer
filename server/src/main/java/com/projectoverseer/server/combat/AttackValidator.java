@@ -21,7 +21,7 @@ public final class AttackValidator {
     public Swing accept(int playerId, Inventory inventory, float originX, float originY,
                         boolean canAttack, AttackRequest request, long now) {
         if (!canAttack || inventory == null || request == null
-            || request.selectedSlot < 0 || request.selectedSlot >= Inventory.SLOT_COUNT
+            || !Inventory.isHotbarSlot(request.selectedSlot)
             || !Float.isFinite(originX) || !Float.isFinite(originY)
             || !Float.isFinite(request.aimX) || !Float.isFinite(request.aimY)) return null;
         double dx = (double) request.aimX - originX, dy = (double) request.aimY - originY;

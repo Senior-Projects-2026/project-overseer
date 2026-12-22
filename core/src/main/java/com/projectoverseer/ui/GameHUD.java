@@ -40,7 +40,7 @@ public final class GameHUD implements Disposable {
     private static final int FULL = 2;
 
     private final Image[] itemImages =
-        new Image[Inventory.SLOT_COUNT];
+        new Image[Inventory.HOTBAR_SIZE];
 
     private final ItemIconRegistry itemIcons;
 
@@ -70,13 +70,13 @@ public final class GameHUD implements Disposable {
     private final Image[] food = new Image[ICON_COUNT];
 
     private final Table[] slotTables =
-        new Table[Inventory.SLOT_COUNT];
+        new Table[Inventory.HOTBAR_SIZE];
 
     private final Label[] itemLabels =
-        new Label[Inventory.SLOT_COUNT];
+        new Label[Inventory.HOTBAR_SIZE];
 
     private final Label[] quantityLabels =
-        new Label[Inventory.SLOT_COUNT];
+        new Label[Inventory.HOTBAR_SIZE];
 
     private int shownHealth = -1;
     private int shownHunger = -1;
@@ -154,7 +154,7 @@ public final class GameHUD implements Disposable {
 
         Table hotbarRow = new Table();
 
-        for (int i = 0; i < Inventory.SLOT_COUNT; i++) {
+        for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
             final int slotIndex = i;
 
             Table slot = new Table();
@@ -213,14 +213,14 @@ public final class GameHUD implements Disposable {
 
             hotbarRow.add(slot).size(SLOT_SIZE);
 
-            if (i < Inventory.SLOT_COUNT - 1) {
+            if (i < Inventory.HOTBAR_SIZE - 1) {
                 hotbarRow.add().width(SLOT_GAP);
             }
         }
 
         int hotbarWidth =
-            Inventory.SLOT_COUNT * SLOT_SIZE
-                + (Inventory.SLOT_COUNT - 1) * SLOT_GAP;
+            Inventory.HOTBAR_SIZE * SLOT_SIZE
+                + (Inventory.HOTBAR_SIZE - 1) * SLOT_GAP;
 
         Table content = new Table();
 
@@ -345,7 +345,7 @@ public final class GameHUD implements Disposable {
         if (shownSelected != inventory.getSelectedSlot()) {
             shownSelected = inventory.getSelectedSlot();
 
-            for (int i = 0; i < Inventory.SLOT_COUNT; i++) {
+            for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
                 slotTables[i].setBackground(
                     i == shownSelected
                         ? selectedSlot : normalSlot
@@ -356,7 +356,7 @@ public final class GameHUD implements Disposable {
         if (shownRevision != inventory.getRevision()) {
             shownRevision = inventory.getRevision();
 
-            for (int i = 0; i < Inventory.SLOT_COUNT; i++) {
+            for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
                 refreshSlot(i);
             }
         }

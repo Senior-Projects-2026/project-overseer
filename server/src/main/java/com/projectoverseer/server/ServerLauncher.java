@@ -359,18 +359,34 @@ public class ServerLauncher {
                         response.message = "Pong from server, I hear you perfectly!";
                         connection.sendTCP(response);
                     } else if (object instanceof PositionUpdate update) {
-                        if (!combatPlayer.updatePosition(update.x, update.y, update.movementRevision)) return;
+                        if (!combatPlayer.updatePosition(
+                            update.x,
+                            update.y,
+                            update.movementRevision
+                        )) return;
+
                         PlayerPosition position = new PlayerPosition(
-                            connection.getID(), update.x, update.y, update.direction, update.moving);
+                            connection.getID(),
+                            update.x,
+                            update.y,
+                            update.direction,
+                            update.moving
+                        );
+
                         players.put(connection.getID(), position);
                         position.movementRevision = combatPlayer.movementRevision();
+
                         Inventory inventory = playerInventories.get(connection.getID());
-                        if (inventory != null && update.selectedSlot >= 0 && update.selectedSlot < Inventory.SLOT_COUNT) {
+
+                        if (inventory != null && Inventory.isHotbarSlot(update.selectedSlot)) {
                             ItemStack held = inventory.getSlot(update.selectedSlot);
                             position.heldItemId = held == null ? "" : held.itemId();
                         }
+
                         for (Connection recipient : server.getConnections()) {
-                            if (recipient.getID() != connection.getID()) recipient.sendUDP(position);
+                            if (recipient.getID() != connection.getID()) {
+                                recipient.sendUDP(position);
+                            }
                         }
                     } else if (object instanceof AttackRequest request) {
                         int id = connection.getID();
@@ -813,7 +829,7 @@ public class ServerLauncher {
                         if (inventory == null || survivalPlayer == null) return;
 
                         int slot = request.selectedSlot;
-                        if (slot < 0 || slot >= Inventory.SLOT_COUNT) return;
+                        if (!Inventory.isHotbarSlot(slot)) return;
 
                         ItemStack stack = inventory.getSlot(slot);
                         if (stack == null) return;
@@ -821,10 +837,14 @@ public class ServerLauncher {
                         FoodItem food = FoodItem.fromId(stack.itemId());
                         if (food == null) return;
 
-                        inventory.removeItem(stack.itemId(), 1);
+                        if (!inventory.tryConsumeHotbarItem(slot, stack.itemId())) return;
+
                         survivalPlayer.restoreHunger(food.hungerRestoration());
 
-                        connection.sendTCP(new PlayerHunger(connection.getID(), survivalPlayer.hunger()));
+                        connection.sendTCP(
+                            new PlayerHunger(playerId, survivalPlayer.hunger())
+                        );
+
                         sendInventorySync(connection, inventory);
 
                         System.out.println(

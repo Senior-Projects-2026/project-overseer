@@ -7,15 +7,26 @@ import com.projectoverseer.shared.crafting.Ingredient;
 
 public final class Inventory {
 
-    public static final int SLOT_COUNT = 9; // FIXME hardcoded values... naughty naughty
+    public static final int HOTBAR_SIZE = 9; // FIXME hardcoded values... naughty naughty
+    public static final int BACKPACK_SIZE = 20;
+    public static final int SLOT_COUNT = HOTBAR_SIZE + BACKPACK_SIZE;
 
     private final ItemStack[] slots = new ItemStack[SLOT_COUNT];
 
     private int selectedSlot = 0;
     private int revision = 0;
 
+    public static boolean isHotbarSlot(int index) {
+        return index >= 0 && index < HOTBAR_SIZE;
+    }
+
     public void selectSlot(int index) {
-        checkIndex(index);
+        if (!isHotbarSlot(index)) {
+            throw new IndexOutOfBoundsException(
+                "Invalid hotbar slot: " + index
+            );
+        }
+
         selectedSlot = index;
     }
 
@@ -43,6 +54,24 @@ public final class Inventory {
 
     public void clearSlot(int index) {
         setSlot(index, null);
+    }
+
+    public boolean tryConsumeHotbarItem(int index, String expectedItemId) {
+        if (!isHotbarSlot(index)) {
+            return false;
+        }
+
+        ItemStack stack = slots[index];
+
+        if (stack == null || !stack.itemId().equals(expectedItemId)) {
+            return false;
+        }
+
+        setSlot(index, stack.quantity() == 1
+            ? null
+            : new ItemStack(stack.itemId(), stack.quantity() - 1));
+
+        return true;
     }
 
 
