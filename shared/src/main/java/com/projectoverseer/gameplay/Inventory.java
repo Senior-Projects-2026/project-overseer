@@ -3,6 +3,7 @@ package com.projectoverseer.gameplay;
 import java.util.Objects;
 
 import com.projectoverseer.shared.crafting.CraftingRecipe;
+import com.projectoverseer.shared.crafting.Ingredient;
 
 public final class Inventory {
 
@@ -160,41 +161,87 @@ public final class Inventory {
         return total;
     }
 
-    public boolean tryCraft(CraftingRecipe recipe) {
+    public boolean canCraft(CraftingRecipe recipe) {
+        return simulateCraft(recipe) != null;
+    }
 
-        Objects.requireNonNull(recipe, "recipe");
-        if (!recipe.canCraft(
-            countItem("wood"),
-            countItem("stone")
-        )) {
+    public boolean tryCraft(CraftingRecipe recipe) {
+        Inventory candidate = simulateCraft(recipe);
+
+        if (candidate == null) {
             return false;
         }
 
+        for (int i = 0; i < slots.length; i++) {
+            setSlot(i, candidate.slots[i]);
+        }
+
+        return true;
+    }
+
+    private Inventory simulateCraft(CraftingRecipe recipe) {
+        Objects.requireNonNull(recipe, "recipe");
+
         Inventory candidate = new Inventory();
+        System.arraycopy(slots, 0, candidate.slots, 0, slots.length);
 
-        for (int i = 0; i < SLOT_COUNT; i++) {
-            candidate.setSlot(i, slots[i]);
-        }
-
-        if (recipe.getWoodCost() > 0) {
-            candidate.removeItem("wood", recipe.getWoodCost());
-        }
-
-        if (recipe.getStoneCost() > 0) {
-            candidate.removeItem("stone", recipe.getStoneCost());
+        for (Ingredient ingredient : recipe.ingredients()) {
+            if (!candidate.consumeIngredient(ingredient, recipe)) {
+                return null;
+            }
         }
 
         int remaining = candidate.addItem(
             recipe.getItemId(),
-            1
+            recipe.resultQuantity()
         );
-        if (remaining != 0) {
-            return false;
+
+        return remaining == 0 ? candidate : null;
+    }
+
+    private boolean consumeIngredient(
+        Ingredient ingredient,
+        CraftingRecipe recipe
+    ) {
+        String itemId = ingredient.type().itemId();
+        int remaining = ingredient.quantity();
+
+        while (remaining > 0 && !hasRoomFor(recipe.getItemId(), recipe.resultQuantity())) {
+            int index = findSmallestStack(itemId);
+
+            if (index < 0) {
+                return false;
+            }
+
+            int quantity = slots[index].quantity();
+
+            if (quantity > remaining) {
+                break;
+            }
+
+            clearSlot(index);
+            remaining -= quantity;
         }
-        for (int i = 0; i < SLOT_COUNT; i++) {
-            setSlot(i, candidate.getSlot(i));
+
+        return remaining == 0 || removeItem(itemId, remaining) == remaining;
+    }
+
+    private int findSmallestStack(String itemId) {
+        int smallest = -1;
+
+        for (int i = 0; i < slots.length; i++) {
+            ItemStack stack = slots[i];
+
+            if (stack == null || !stack.itemId().equals(itemId)) {
+                continue;
+            }
+
+            if (smallest < 0 || stack.quantity() < slots[smallest].quantity()) {
+                smallest = i;
+            }
         }
-        return true;
+
+        return smallest;
     }
 
     public boolean hasRoomFor(String itemId) {
