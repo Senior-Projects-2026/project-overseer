@@ -20,6 +20,8 @@ import com.badlogic.gdx.utils.Disposable;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.scenes.scene2d.ui.TextField;
 
+import com.projectoverseer.ItemIconRegistry;
+import com.projectoverseer.shared.items.ItemType;
 import com.projectoverseer.Assets;
 import com.projectoverseer.config.ClientConfig;
 import com.projectoverseer.gameplay.Inventory;
@@ -40,30 +42,7 @@ public final class GameHUD implements Disposable {
     private final Image[] itemImages =
         new Image[Inventory.SLOT_COUNT];
 
-    private final Texture woodTexture;
-    private final Drawable woodDrawable;
-
-    private final Texture stoneTexture;
-    private final Drawable stoneDrawable;
-
-    private final Texture berryTexture;
-    private final Drawable berryDrawable;
-
-    private final Texture axeTexture;
-    private final Texture pickaxeTexture;
-    private final Texture daggerTexture;
-
-    private final Drawable axeDrawable;
-    private final Drawable pickaxeDrawable;
-    private final Drawable daggerDrawable;
-
-    private final Texture campfireTexture;
-    private final Texture woodenFenceTexture;
-    private final Texture stoneWallTexture;
-
-    private final Drawable campfireDrawable;
-    private final Drawable woodenFenceDrawable;
-    private final Drawable stoneWallDrawable;
+    private final ItemIconRegistry itemIcons;
 
     private static final int[] NUMBER_KEYS = {
         Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3,
@@ -104,7 +83,8 @@ public final class GameHUD implements Disposable {
     private int shownSelected = -1;
     private int shownRevision = -1;
 
-    public GameHUD(PlayerStats stats, Inventory inventory) {
+    public GameHUD(PlayerStats stats, Inventory inventory, ItemIconRegistry itemIcons) {
+        this.itemIcons = itemIcons;
         this.stats = stats;
         this.inventory = inventory;
         int viewportWidth = ClientConfig.getInt("ui.hud.viewport.width", 640);
@@ -136,111 +116,6 @@ public final class GameHUD implements Disposable {
 
         foodIcons[FULL] = loadIcon(
             Assets.HUD_FOOD_FULL, 5
-        );
-
-        woodTexture = new Texture(
-            Gdx.files.internal(Assets.ITEM_WOOD)
-        );
-
-        woodTexture.setFilter(
-            Texture.TextureFilter.Nearest,
-            Texture.TextureFilter.Nearest
-        );
-
-        woodDrawable = new TextureRegionDrawable(
-            new TextureRegion(woodTexture)
-        );
-
-        stoneTexture = new Texture(
-            Gdx.files.internal(Assets.ITEM_STONE)
-        );
-
-        stoneTexture.setFilter(
-            Texture.TextureFilter.Nearest,
-            Texture.TextureFilter.Nearest
-        );
-
-        berryTexture = new Texture(
-            Gdx.files.internal(Assets.ITEM_BERRY)
-        );
-
-        berryTexture.setFilter(
-            Texture.TextureFilter.Nearest,
-            Texture.TextureFilter.Nearest
-        );
-
-        berryDrawable = new TextureRegionDrawable(
-            new TextureRegion(berryTexture)
-        );
-
-        axeTexture = new Texture(
-            Gdx.files.internal(Assets.ITEM_AXE)
-        );
-        axeTexture.setFilter(
-            Texture.TextureFilter.Nearest,
-            Texture.TextureFilter.Nearest
-        );
-        axeDrawable = new TextureRegionDrawable(
-            new TextureRegion(axeTexture)
-        );
-
-        pickaxeTexture = new Texture(
-            Gdx.files.internal(Assets.ITEM_PICKAXE)
-        );
-        pickaxeTexture.setFilter(
-            Texture.TextureFilter.Nearest,
-            Texture.TextureFilter.Nearest
-        );
-        pickaxeDrawable = new TextureRegionDrawable(
-            new TextureRegion(pickaxeTexture)
-        );
-
-        daggerTexture = new Texture(
-            Gdx.files.internal(Assets.ITEM_SWORD)
-        );
-        daggerTexture.setFilter(
-            Texture.TextureFilter.Nearest,
-            Texture.TextureFilter.Nearest
-        );
-        daggerDrawable = new TextureRegionDrawable(
-            new TextureRegion(daggerTexture)
-        );
-
-        stoneDrawable = new TextureRegionDrawable(
-            new TextureRegion(stoneTexture)
-        );
-
-        campfireTexture = new Texture(
-            Gdx.files.internal(Assets.ITEM_CAMPFIRE)
-        );
-        campfireTexture.setFilter(
-            Texture.TextureFilter.Nearest,
-            Texture.TextureFilter.Nearest
-        );
-        campfireDrawable = new TextureRegionDrawable(
-            new TextureRegion(campfireTexture)
-        );
-
-        woodenFenceTexture = new Texture(
-            Gdx.files.internal(Assets.ITEM_WOODEN_FENCE)
-        );
-        woodenFenceTexture.setFilter(
-            Texture.TextureFilter.Nearest,
-            Texture.TextureFilter.Nearest
-        );
-        woodenFenceDrawable = new TextureRegionDrawable(
-            new TextureRegion(woodenFenceTexture)
-        );
-
-        stoneWallTexture = new Texture(
-            Gdx.files.internal(Assets.ITEM_STONE_WALL)
-        );
-        stoneWallTexture.setFilter(
-            Texture.TextureFilter.Nearest,
-            Texture.TextureFilter.Nearest
-        );
-        stoneWallDrawable = new TextureRegionDrawable(
-            new TextureRegion(stoneWallTexture)
         );
 
         normalSlotTexture = createSlotTexture(false);
@@ -482,92 +357,31 @@ public final class GameHUD implements Disposable {
             shownRevision = inventory.getRevision();
 
             for (int i = 0; i < Inventory.SLOT_COUNT; i++) {
-                ItemStack item = inventory.getSlot(i);
-
-                if (item == null) {
-                    itemImages[i].setDrawable(null);
-                    itemImages[i].setVisible(false);
-                    itemLabels[i].setText("");
-                    quantityLabels[i].setText("");
-                    continue;
-                }
-
-
-                if ("wood".equals(item.itemId())) {
-
-                    itemImages[i].setDrawable(woodDrawable);
-                    itemImages[i].setVisible(true);
-                    itemLabels[i].setText("");
-
-                } else if ("stone".equals(item.itemId())) {
-
-                    itemImages[i].setDrawable(stoneDrawable);
-                    itemImages[i].setVisible(true);
-                    itemLabels[i].setText("");
-
-                } else if ("berry".equals(item.itemId())) {
-
-                    itemImages[i].setDrawable(berryDrawable);
-                    itemImages[i].setVisible(true);
-                    itemLabels[i].setText("");
-                } else if ("axe".equals(item.itemId())) {
-
-                    itemImages[i].setDrawable(axeDrawable);
-                    itemImages[i].setVisible(true);
-                    itemLabels[i].setText("");
-
-                } else if ("pickaxe".equals(item.itemId())) {
-
-                    itemImages[i].setDrawable(pickaxeDrawable);
-                    itemImages[i].setVisible(true);
-                    itemLabels[i].setText("");
-
-                } else if ("sword".equals(item.itemId())) {
-
-                    itemImages[i].setDrawable(daggerDrawable);
-                    itemImages[i].setVisible(true);
-                    itemLabels[i].setText("");
-
-                } else if ("campfire".equals(item.itemId())) {
-
-                    itemImages[i].setDrawable(campfireDrawable);
-                    itemImages[i].setVisible(true);
-                    itemLabels[i].setText("");
-
-                } else if ("wooden_fence".equals(item.itemId())) {
-
-                    itemImages[i].setDrawable(woodenFenceDrawable);
-                    itemImages[i].setVisible(true);
-                    itemLabels[i].setText("");
-
-                } else if ("stone_wall".equals(item.itemId())) {
-
-                    itemImages[i].setDrawable(stoneWallDrawable);
-                    itemImages[i].setVisible(true);
-                    itemLabels[i].setText("");
-
-                } else {
-
-                    itemImages[i].setDrawable(null);
-                    itemImages[i].setVisible(false);
-
-                    String name = item.itemId();
-                    itemLabels[i].setText(
-                        name.length() > 6
-                            ? name.substring(0, 6)
-                            : name
-                    );
-                }
-
-
-
-                quantityLabels[i].setText(
-                    item.quantity() > 1
-                        ? Integer.toString(item.quantity())
-                        : ""
-                );
+                refreshSlot(i);
             }
         }
+    }
+
+    private void refreshSlot(int index) {
+        ItemStack item = inventory.getSlot(index);
+        String id = item == null ? "" : item.itemId();
+
+        Drawable icon = itemIcons.drawable(ItemType.fromId(id));
+
+        itemImages[index].setDrawable(icon);
+        itemImages[index].setVisible(icon != null);
+
+        itemLabels[index].setText(
+            icon == null
+                ? id.substring(0, Math.min(6, id.length()))
+                : ""
+        );
+
+        quantityLabels[index].setText(
+            item != null && item.quantity() > 1
+                ? Integer.toString(item.quantity())
+                : ""
+        );
     }
 
     private static int fillLevel(int points) {
@@ -627,25 +441,5 @@ public final class GameHUD implements Disposable {
 
         normalSlotTexture.dispose();
         selectedSlotTexture.dispose();
-        if (woodTexture != null) {
-            woodTexture.dispose();
-        }
-
-        if (stoneTexture != null) {
-            stoneTexture.dispose();
-        }
-
-        if (berryTexture != null) {
-            berryTexture.dispose();
-        }
-
-        axeTexture.dispose();
-        pickaxeTexture.dispose();
-        daggerTexture.dispose();
-
-        campfireTexture.dispose();
-        woodenFenceTexture.dispose();
-        stoneWallTexture.dispose();
     }
-
 }

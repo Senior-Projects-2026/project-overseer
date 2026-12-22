@@ -14,6 +14,8 @@ import com.projectoverseer.config.ClientConfig;
 import com.projectoverseer.gameplay.PlayerStats;
 import com.projectoverseer.gameplay.Inventory;
 import com.projectoverseer.shared.Network;
+import com.projectoverseer.ItemIconRegistry;
+import com.projectoverseer.shared.items.ItemType;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,11 +62,11 @@ public class Player {
 
     private record HeldItemVisual(Texture texture, TextureRegion right, TextureRegion left) {}
 
-    private static final Map<String, String> HELD_ITEM_ASSETS = Map.of(
-        "axe", Assets.ITEM_AXE,
-        "pickaxe", Assets.ITEM_PICKAXE,
+    private static final List<ItemType> HELD_ITEMS = List.of(
+        ItemType.AXE,
+        ItemType.PICKAXE,
         // The project's sword artwork is currently named dagger.png.
-        "sword", Assets.ITEM_SWORD
+        ItemType.SWORD
     );
 
     public void setHeldItem(String itemId) {
@@ -81,22 +83,35 @@ public class Player {
     private Animation<TextureRegion> currentAnimation;
     private float stateTime = 0f;
 
+    public Player(boolean localPlayer, ItemIconRegistry itemIcons) {
+        this(localPlayer);
+
+        for (ItemType type : HELD_ITEMS) {
+            Texture texture = itemIcons.texture(type);
+
+            TextureRegion right = new TextureRegion(texture);
+            TextureRegion left = new TextureRegion(texture);
+
+            left.flip(true, false);
+
+            heldItemVisuals.put(
+                type.itemId(),
+                new HeldItemVisual(texture, right, left)
+            );
+        }
+    }
+
     public Player(boolean localPlayer) {
         this.localPlayer = localPlayer;
+
         if (Gdx.app != null) {
             spriteSheet = new Texture(Assets.PLAYER_SPRITESHEET);
-            for (Map.Entry<String, String> item : HELD_ITEM_ASSETS.entrySet()) {
-                Texture texture = new Texture(item.getValue());
-                texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-                TextureRegion right = new TextureRegion(texture);
-                TextureRegion left = new TextureRegion(texture);
-                left.flip(true, false);
-                heldItemVisuals.put(item.getKey(), new HeldItemVisual(texture, right, left));
-            }
 
-            TextureRegion[][] frames = TextureRegion.split(spriteSheet,
+            TextureRegion[][] frames = TextureRegion.split(
+                spriteSheet,
                 spriteSheet.getWidth() / 6,
-                spriteSheet.getHeight() / 16);
+                spriteSheet.getHeight() / 16
+            );
 
             walkUp = new Animation<>(0.1f, frames[12]);
             walkLeft = new Animation<>(0.1f, frames[14]);
@@ -111,10 +126,10 @@ public class Player {
             currentAnimation = walkDown;
         } else {
             // for testing
-            walkUp = walkLeft = walkDown = walkRight = walkUpLeft = walkUpRight = walkDownLeft = walkDownRight = null;
+            walkUp = walkLeft = walkDown = walkRight = walkUpLeft =
+                walkUpRight = walkDownLeft = walkDownRight = null;
             currentAnimation = null;
         }
-
     }
 
 
@@ -370,8 +385,8 @@ public class Player {
     }
 
     public void dispose() {
-        for (HeldItemVisual visual : heldItemVisuals.values()) visual.texture().dispose();
         heldItemVisuals.clear();
+
         if (spriteSheet != null) {
             spriteSheet.dispose();
         }

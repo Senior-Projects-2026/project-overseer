@@ -119,6 +119,7 @@ public class Main extends ApplicationAdapter {
     private int lastChunkY = Integer.MIN_VALUE;
     private List<Chunk> chunks;
 
+    private ItemIconRegistry itemIcons;
     private GameHUD hud;
     private CraftingMenu craftingMenu;
     private ChatUI chatUI;
@@ -154,17 +155,25 @@ public class Main extends ApplicationAdapter {
         dayNightRenderer = new DayNightRenderer();
         weatherRenderer = new WeatherRenderer();
 
+        itemIcons = new ItemIconRegistry();
+
         createClient();
 
         hud = new GameHUD(
             player.getStats(),
-            player.getInventory()
+            player.getInventory(),
+            itemIcons
         );
+
         craftingMenu = new CraftingMenu(
             hud.getStage(),
             player.getInventory(),
+            itemIcons,
             itemId -> {
-                if (isConnected && gameState == GameState.PLAYING && player.getStats().getHealth() > 0) {
+                if (isConnected
+                    && gameState == GameState.PLAYING
+                    && player.getStats().getHealth() > 0) {
+
                     client.sendTCP(new CraftRequest(itemId));
                 }
             }
@@ -217,7 +226,7 @@ public class Main extends ApplicationAdapter {
         client.start();
         Network.register(client);
 
-        player = new Player(true);
+        player = new Player(true, itemIcons);
 
         client.addListener(new Listener() {
             @Override
@@ -241,7 +250,9 @@ public class Main extends ApplicationAdapter {
                             }
                         } else {
                             Player remote = otherPlayers.computeIfAbsent(
-                                position.playerId, id -> new Player(false));
+                                position.playerId,
+                                id -> new Player(false, itemIcons)
+                            );
                             if (position.correction) {
                                 remote.setRemoteState(position.x, position.y, position.direction, position.moving);
                             } else {
@@ -379,7 +390,9 @@ public class Main extends ApplicationAdapter {
                                 + (attack.itemId.isEmpty() ? "unarmed" : attack.itemId));
                         } else {
                             attacker = otherPlayers.computeIfAbsent(
-                                attack.playerId, id -> new Player(false));
+                                attack.playerId,
+                                id -> new Player(false, itemIcons)
+                            );
                         }
                         attacker.triggerAttack(attack.itemId);
                     });
@@ -984,6 +997,7 @@ public class Main extends ApplicationAdapter {
         if (craftingMenu != null) craftingMenu.dispose();
         if (chatUI != null) chatUI.dispose();
         if (hud != null) hud.dispose();
+        if (itemIcons != null) itemIcons.dispose();
         if (respawnScreen != null) respawnScreen.dispose();
         if (weatherRenderer != null) weatherRenderer.dispose();
     }

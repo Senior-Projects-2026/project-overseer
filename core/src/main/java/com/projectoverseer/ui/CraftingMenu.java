@@ -1,8 +1,9 @@
 package com.projectoverseer.ui;
 
+import java.util.Locale;
+import java.util.StringJoiner;
 import java.util.function.Consumer;
 
-import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
@@ -19,9 +20,10 @@ import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.scenes.scene2d.utils.Drawable;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.Disposable;
-import com.projectoverseer.Assets;
+import com.projectoverseer.ItemIconRegistry;
 import com.projectoverseer.gameplay.Inventory;
 import com.projectoverseer.shared.crafting.CraftingRecipe;
+import com.projectoverseer.shared.crafting.Ingredient;
 
 public final class CraftingMenu implements Disposable {
 
@@ -35,12 +37,12 @@ public final class CraftingMenu implements Disposable {
 
     private final CraftingRecipe[] recipes = CraftingRecipe.values();
     private final TextButton[] craftButtons = new TextButton[recipes.length];
-    private final Texture[] itemTextures = new Texture[recipes.length];
     private final Texture[] backgroundTextures = new Texture[6];
 
     public CraftingMenu(
         Stage stage,
         Inventory inventory,
+        ItemIconRegistry itemIcons,
         Consumer<String> onCraft
     ) {
         this.stage = stage;
@@ -92,56 +94,26 @@ public final class CraftingMenu implements Disposable {
 
             CraftingRecipe recipe = recipes[i];
 
-            String texturePath = switch (recipe) {
-                case AXE -> Assets.ITEM_AXE;
-                case PICKAXE -> Assets.ITEM_PICKAXE;
-                case SWORD -> Assets.ITEM_SWORD;
-                case CAMPFIRE -> Assets.ITEM_CAMPFIRE;
-                case WOODEN_FENCE -> Assets.ITEM_WOODEN_FENCE;
-                case STONE_WALL -> Assets.ITEM_STONE_WALL;
-            };
-
-            Texture texture = new Texture(
-                Gdx.files.internal(texturePath)
-            );
-
-            texture.setFilter(
-                Texture.TextureFilter.Nearest,
-                Texture.TextureFilter.Nearest
-            );
-
-            itemTextures[i] = texture;
-
             Image icon = new Image(
-                new TextureRegionDrawable(
-                    new TextureRegion(texture)
-                )
+                itemIcons.drawable(recipe.result())
             );
 
-            Label name = new Label(
-                recipe.getItemId().toUpperCase(),
-                titleStyle
-            );
+            String titleText =
+                recipe.result().displayName().toUpperCase(Locale.ROOT);
 
-            String costText = "";
-
-            if (recipe.getWoodCost() > 0) {
-                costText += recipe.getWoodCost() + " Wood";
+            if (recipe.resultQuantity() > 1) {
+                titleText += " x" + recipe.resultQuantity();
             }
 
-            if (recipe.getStoneCost() > 0) {
-                if (!costText.isEmpty()) {
-                    costText += " + ";
-                }
+            Label name = new Label(titleText, titleStyle);
+            Label cost = new Label(formatCost(recipe), costStyle);
 
-                costText += recipe.getStoneCost() + " Stone";
-            }
-
-            Label cost = new Label(costText, costStyle);
+            name.setWrap(true);
+            cost.setWrap(true);
 
             Table information = new Table();
-            information.add(name).left().row();
-            information.add(cost).left();
+            information.add(name).growX().row();
+            information.add(cost).growX();
 
             TextButton craftButton = new TextButton(
                 "Craft",
@@ -168,8 +140,8 @@ public final class CraftingMenu implements Disposable {
                 .padRight(10);
 
             row.add(information)
-                .expandX()
-                .left();
+                .growX()
+                .padRight(6);
 
             row.add(craftButton)
                 .size(65, 28)
@@ -177,7 +149,7 @@ public final class CraftingMenu implements Disposable {
 
             recipeList.add(row)
                 .width(295)
-                .height(56)
+                .minHeight(56)
                 .row();
         }
 
@@ -224,19 +196,25 @@ public final class CraftingMenu implements Disposable {
         return root.isVisible();
     }
 
-    public void refresh() {
+    private static String formatCost(CraftingRecipe recipe) {
+        StringJoiner cost = new StringJoiner(" + ");
 
-        int wood = inventory.countItem("wood");
-        int stone = inventory.countItem("stone");
-
-        for (int i = 0; i < recipes.length; i++) {
-
-            boolean available = recipes[i].canCraft(
-                wood,
-                stone
+        for (Ingredient ingredient : recipe.ingredients()) {
+            cost.add(
+                ingredient.quantity()
+                    + " "
+                    + ingredient.type().displayName()
             );
+        }
 
-            craftButtons[i].setDisabled(!available);
+        return cost.toString();
+    }
+
+    public void refresh() {
+        for (int i = 0; i < recipes.length; i++) {
+            craftButtons[i].setDisabled(
+                !inventory.canCraft(recipes[i])
+            );
         }
     }
 
@@ -262,12 +240,6 @@ public final class CraftingMenu implements Disposable {
     @Override
     public void dispose() {
         root.remove();
-
-        for (Texture texture : itemTextures) {
-            if (texture != null) {
-                texture.dispose();
-            }
-        }
 
         for (Texture texture : backgroundTextures) {
             if (texture != null) {
