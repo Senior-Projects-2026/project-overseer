@@ -87,6 +87,7 @@ import com.projectoverseer.server.placement.PlacementService;
 import com.projectoverseer.shared.placement.PlacementMap;
 import com.projectoverseer.shared.placement.PlacementProtocol.PlaceObjectRequest;
 import com.projectoverseer.server.movement.WorldCollision;
+import com.projectoverseer.shared.placement.PlacementProtocol.InteractObjectRequest;
 
 
 /** Launches the server application. */
@@ -371,6 +372,11 @@ public class ServerLauncher {
 
                     if (object instanceof PlaceObjectRequest request) {
                         placementHandler.handle(connection, request);
+                        return;
+                    }
+
+                    if (object instanceof InteractObjectRequest request) {
+                        placementHandler.handleInteraction(connection, request);
                         return;
                     }
 

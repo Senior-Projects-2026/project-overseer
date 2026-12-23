@@ -41,6 +41,9 @@ import com.projectoverseer.shared.placement.PlacementActors;
 import com.projectoverseer.shared.placement.PlacementKey.Bounds;
 import com.projectoverseer.shared.placement.PlacementRules;
 import com.projectoverseer.shared.placement.PlacementProtocol.PlaceObjectRequest;
+import com.projectoverseer.shared.items.ItemType;
+import com.projectoverseer.shared.placement.PlacedObject;
+import com.projectoverseer.shared.placement.PlacementProtocol.InteractObjectRequest;
 
 import java.io.IOException;
 import java.util.*;
@@ -764,13 +767,13 @@ public class Main extends ApplicationAdapter {
             Gdx.input.isKeyJustPressed(Input.Keys.R)
         );
 
-        if (preview == null) {
+        if (Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
+            handleSecondaryAction(mouseWorld, preview);
+        } else if (preview == null) {
             handlePrimaryAction(mouseWorld);
-            handleSecondaryAction();
-            return null;
-        }
+        } else if (preview.canPlace()
+            && Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
 
-        if (preview.canPlace() && Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
             client.sendTCP(new PlaceObjectRequest(
                 preview.selectedSlot(),
                 preview.type(),
@@ -850,19 +853,28 @@ public class Main extends ApplicationAdapter {
         }
     }
 
-    private void handleSecondaryAction() {
-        if (gameState != GameState.PLAYING
-            || player.getStats().getHealth() == 0
-            || !isConnected
-            || craftingMenu.isOpen()
-            || !Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)
-            || chatUI.isTyping()) {
+    private void handleSecondaryAction(Vector3 mouseWorld, Preview preview) {
+        PlacedObject target = worldObjectRenderer.findStructureAt(
+            placements.values(),
+            mouseWorld.x,
+            mouseWorld.y,
+            object -> object.type() == ItemType.FENCE_GATE
+        );
+
+        if (target != null) {
+            client.sendTCP(new InteractObjectRequest(
+                target.id(),
+                target.key(),
+                target.state()
+            ));
             return;
         }
 
-        int selectedSlot = player.getInventory().getSelectedSlot();
-
-        client.sendTCP(new ConsumeItemRequest(selectedSlot));
+        if (preview == null) {
+            client.sendTCP(new ConsumeItemRequest(
+                player.getInventory().getSelectedSlot()
+            ));
+        }
     }
 
     @Override

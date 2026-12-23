@@ -24,6 +24,7 @@ public final class PlacementProtocol {
         kryo.register(PlacedObjectSync.class);
         kryo.register(PlacementRejected.class);
         kryo.register(PlacedObjectRemoved.class);
+        kryo.register(PlacedObjectRemoved.class);
     }
 
     private static <E extends Enum<E>> void registerEnum(
@@ -82,5 +83,11 @@ public final class PlacementProtocol {
                 && current.id() == objectId
                 && current.key().equals(key);
         }
+    }
+    public record InteractObjectRequest(
+        long objectId,
+        PlacementKey key,
+        PlacedObject.State expectedState
+    ) {
     }
 }

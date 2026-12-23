@@ -50,6 +50,60 @@ public final class PlacementService {
         return placements.snapshot();
     }
 
+    public Result tryInteract(
+        PlacementActors actors,
+        long objectId,
+        PlacementKey key,
+        PlacedObject.State expectedState
+    ) {
+        if (key == null) {
+            return new Result(INVALID_POSITION, null);
+        }
+
+        PlacedObject current = placements.get(key);
+
+        if (current == null
+            || current.id() != objectId
+            || current.state() != expectedState) {
+            return new Result(STALE_OBJECT, null);
+        }
+
+        if (!actors.withinReach(key.bounds(), PlacementRules.RANGE)) {
+            return new Result(OUT_OF_RANGE, null);
+        }
+
+        return switch (current.type()) {
+            case FENCE_GATE -> toggleGate(actors, current);
+            default -> new Result(INVALID_INTERACTION, null);
+        };
+    }
+
+    private Result toggleGate(
+        PlacementActors actors,
+        PlacedObject gate
+    ) {
+        boolean closing = gate.state() == PlacedObject.State.OPEN;
+
+        if (closing) {
+            PlacementResult clearance =
+                actors.checkClearance(gate.key().bounds());
+
+            if (!clearance.isValid()) {
+                return new Result(clearance, null);
+            }
+        }
+
+        PlacedObject.State next = closing
+            ? PlacedObject.State.CLOSED
+            : PlacedObject.State.OPEN;
+
+        if (!placements.trySetState(gate, next)) {
+            return new Result(STALE_OBJECT, null);
+        }
+
+        return new Result(VALID, placements.get(gate.key()));
+    }
+
     public Result tryPlace(
         PlacementActors actors,
         Inventory inventory,

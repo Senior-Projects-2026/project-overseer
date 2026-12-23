@@ -11,6 +11,8 @@ import com.projectoverseer.shared.placement.PlacementProtocol.PlaceObjectRequest
 import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectSync;
 import com.projectoverseer.shared.placement.PlacementProtocol.PlacementRejected;
 import com.projectoverseer.shared.placement.PlacementResult;
+import com.projectoverseer.shared.placement.PlacementKey;
+import com.projectoverseer.shared.placement.PlacementProtocol.InteractObjectRequest;
 
 import java.util.Collection;
 import java.util.Map;
@@ -48,26 +50,13 @@ public final class PlacementHandler {
         Connection connection,
         PlaceObjectRequest request
     ) {
-        int playerId = connection.getID();
-        CombatPlayer player = players.get(playerId);
+        CombatPlayer player = activePlayer(connection, request.key());
 
-        if (!connection.isConnected()
-            || player == null
-            || !player.isAlive()) {
+        if (player == null) {
             return;
         }
 
-        if (!player.isPositioned()) {
-            connection.sendTCP(
-                new PlacementRejected(
-                    request.key(),
-                    INVALID_POSITION
-                )
-            );
-            return;
-        }
-
-        Inventory inventory = inventories.get(playerId);
+        Inventory inventory = inventories.get(connection.getID());
 
         PlacementService.Result result = service.tryPlace(
             actorsFor(player),
@@ -81,16 +70,11 @@ public final class PlacementHandler {
 
         if (!status.isValid()) {
             connection.sendTCP(
-                new PlacementRejected(
-                    request.key(),
-                    status
-                )
+                new PlacementRejected(request.key(), status)
             );
 
             if (inventory != null
-                && (status == MISSING_ITEM
-                || status == ITEM_MISMATCH)) {
-
+                && (status == MISSING_ITEM || status == ITEM_MISMATCH)) {
                 syncInventory.accept(connection, inventory);
             }
 
@@ -98,10 +82,59 @@ public final class PlacementHandler {
         }
 
         syncInventory.accept(connection, inventory);
+        broadcast.accept(new PlacedObjectSync(result.object()));
+    }
 
-        broadcast.accept(
-            new PlacedObjectSync(result.object())
+    public void handleInteraction(
+        Connection connection,
+        InteractObjectRequest request
+    ) {
+        CombatPlayer player = activePlayer(connection, request.key());
+
+        if (player == null) {
+            return;
+        }
+
+        PlacementService.Result result = service.tryInteract(
+            actorsFor(player),
+            request.objectId(),
+            request.key(),
+            request.expectedState()
         );
+
+        if (!result.status().isValid()) {
+            connection.sendTCP(
+                new PlacementRejected(
+                    request.key(),
+                    result.status()
+                )
+            );
+            return;
+        }
+
+        broadcast.accept(new PlacedObjectSync(result.object()));
+    }
+
+    private CombatPlayer activePlayer(
+        Connection connection,
+        PlacementKey key
+    ) {
+        CombatPlayer player = players.get(connection.getID());
+
+        if (!connection.isConnected()
+            || player == null
+            || !player.isAlive()) {
+            return null;
+        }
+
+        if (!player.isPositioned()) {
+            connection.sendTCP(
+                new PlacementRejected(key, INVALID_POSITION)
+            );
+            return null;
+        }
+
+        return player;
     }
 
     public void syncTo(Connection connection) {

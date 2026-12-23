@@ -3,6 +3,7 @@ package com.projectoverseer.world;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
 
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
@@ -582,6 +583,43 @@ public final class WorldObjectRenderer implements Disposable {
 
     private void addPlayer(Player player) {
         entries.add(new DrawEntry(player.getY(), player.getX(), null, null, player, null));
+    }
+
+    public PlacedObject findStructureAt(
+        Iterable<PlacedObject> structures,
+        float worldX,
+        float worldY,
+        Predicate<PlacedObject> selectable
+    ) {
+        PlacedObject selected = null;
+        ResourceAppearance.Placement best = null;
+
+        for (PlacedObject object : structures) {
+            if (!selectable.test(object)) {
+                continue;
+            }
+
+            ResourceAppearance.Placement p =
+                ResourceAppearance.placement(object);
+
+            if (worldX < p.x()
+                || worldX > p.x() + p.width()
+                || worldY < p.y()
+                || worldY > p.y() + p.height()) {
+                continue;
+            }
+
+            if (best == null
+                || p.groundY() < best.groundY()
+                || (p.groundY() == best.groundY()
+                && p.x() > best.x())) {
+
+                selected = object;
+                best = p;
+            }
+        }
+
+        return selected;
     }
 
     public WorldResource findResourceAt(

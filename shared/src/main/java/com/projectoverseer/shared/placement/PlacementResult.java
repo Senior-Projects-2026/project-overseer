@@ -14,7 +14,9 @@ public enum PlacementResult {
     RESOURCE_OCCUPIED,
     OCCUPIED,
     PLAYER_BLOCKING,
-    MOB_BLOCKING;
+    MOB_BLOCKING,
+    STALE_OBJECT,
+    INVALID_INTERACTION;
 
     public boolean isValid() {
         return this == VALID;
