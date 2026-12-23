@@ -44,6 +44,10 @@ import com.projectoverseer.shared.placement.PlacementProtocol.PlaceObjectRequest
 import com.projectoverseer.shared.items.ItemType;
 import com.projectoverseer.shared.placement.PlacedObject;
 import com.projectoverseer.shared.placement.PlacementProtocol.InteractObjectRequest;
+import com.projectoverseer.shared.placement.PlacementAnchor;
+import com.projectoverseer.shared.placement.PlacementKey;
+import com.projectoverseer.shared.placement.PlacementProtocol.HitObjectRequest;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectHit;
 
 import java.io.IOException;
 import java.util.*;
@@ -407,9 +411,25 @@ public class Main extends ApplicationAdapter {
                         }
                     });
                 } else if (object instanceof PlacedObjectSync sync) {
-                    postSessionUpdate(connection, () -> placementSync.apply(sync));
+                    postSessionUpdate(
+                        connection,
+                        () -> placementSync.apply(sync)
+                    );
+
+                } else if (object instanceof PlacedObjectHit hit) {
+                    postSessionUpdate(connection, () -> {
+                        PlacedObject target = placements.get(hit.key());
+
+                        if (target != null && target.id() == hit.objectId()) {
+                            worldObjectRenderer.triggerStructureImpact(target);
+                        }
+                    });
+
                 } else if (object instanceof PlacedObjectRemoved removed) {
-                    postSessionUpdate(connection, () -> placementSync.apply(removed));
+                    postSessionUpdate(
+                        connection,
+                        () -> placementSync.apply(removed)
+                    );
                 } else if (object instanceof PlacementRejected rejected) {
                     postSessionUpdate(connection, () -> Gdx.app.log(
                         "Placement",
@@ -789,6 +809,10 @@ public class Main extends ApplicationAdapter {
             return;
         }
 
+        if (tryHitStructure(mouseWorld)) {
+            return;
+        }
+
         WorldResource resource =
             worldObjectRenderer.findResourceAt(
                 chunks,
@@ -851,6 +875,40 @@ public class Main extends ApplicationAdapter {
                 player.getInventory().getSelectedSlot()
             ));
         }
+    }
+
+    private boolean tryHitStructure(Vector3 mouseWorld) {
+        PlacementActors actors = placementActors();
+
+        PlacementKey tile = PlacementKey.snap(
+            mouseWorld.x,
+            mouseWorld.y,
+            PlacementAnchor.TILE
+        );
+
+        PlacedObject target = worldObjectRenderer.findStructureAt(
+            placements.values(),
+            mouseWorld.x,
+            mouseWorld.y,
+            object -> (object.type() != ItemType.CAMPFIRE
+                || object.key().equals(tile))
+                && actors.withinReach(
+                object.key().bounds(),
+                ResourceGatheringRules.PUNCH_RANGE
+            )
+        );
+
+        if (target == null) {
+            return false;
+        }
+
+        client.sendTCP(new HitObjectRequest(
+            target.id(),
+            target.key(),
+            player.getInventory().getSelectedSlot()
+        ));
+
+        return true;
     }
 
     private void handleSecondaryAction(Vector3 mouseWorld, Preview preview) {

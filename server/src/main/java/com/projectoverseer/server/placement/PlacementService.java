@@ -10,6 +10,11 @@ import com.projectoverseer.shared.placement.PlacementResult;
 import com.projectoverseer.shared.placement.PlacementRules;
 import com.projectoverseer.shared.world.WeatherType;
 import java.util.List;
+import com.projectoverseer.shared.world.ResourceGatheringRules;
+import com.projectoverseer.shared.world.ResourceType;
+
+import java.util.HashMap;
+import java.util.Map;
 
 import java.util.function.Supplier;
 
@@ -24,10 +29,16 @@ public final class PlacementService {
             }
         }
     }
+    public record HitResult(
+        PlacementResult status,
+        boolean destroyed
+    ) {
+    }
 
     private final PlacementMap placements;
     private final PlacementRules rules;
     private final Supplier<WeatherType> weather;
+    private final Map<Long, Integer> damageById = new HashMap<>();
 
     private long lastId;
 
@@ -102,6 +113,83 @@ public final class PlacementService {
         }
 
         return new Result(VALID, placements.get(gate.key()));
+    }
+
+    public HitResult tryHit(
+        PlacementActors actors,
+        Inventory inventory,
+        int selectedSlot,
+        long objectId,
+        PlacementKey key
+    ) {
+        if (key == null) {
+            return new HitResult(INVALID_POSITION, false);
+        }
+
+        if (inventory == null || !Inventory.isHotbarSlot(selectedSlot)) {
+            return new HitResult(INVALID_SLOT, false);
+        }
+
+        PlacedObject target = placements.get(key);
+
+        if (target == null || target.id() != objectId) {
+            return new HitResult(STALE_OBJECT, false);
+        }
+
+        if (!actors.withinReach(
+            key.bounds(),
+            ResourceGatheringRules.PUNCH_RANGE
+        )) {
+            return new HitResult(OUT_OF_RANGE, false);
+        }
+
+        ResourceType profile = switch (target.type()) {
+            case WOODEN_FENCE, FENCE_GATE, TORCH -> ResourceType.TREE;
+            case STONE_WALL, FURNACE -> ResourceType.ROCK;
+            case CAMPFIRE -> ResourceType.CAMPFIRE;
+            default -> null;
+        };
+
+        if (profile == null) {
+            return new HitResult(INVALID_INTERACTION, false);
+        }
+
+        int damage = ResourceGatheringRules.hitDamage(
+            profile,
+            inventory,
+            selectedSlot
+        );
+
+        int required = target.type() == ItemType.TORCH
+            ? 1
+            : ResourceGatheringRules.damageRequired(profile);
+
+        int total = damageById.getOrDefault(objectId, 0) + damage;
+
+        if (total < required) {
+            damageById.put(objectId, total);
+            return new HitResult(VALID, false);
+        }
+
+        return destroy(target, inventory);
+    }
+
+    private HitResult destroy(
+        PlacedObject target,
+        Inventory inventory
+    ) {
+        if (!placements.remove(target)) {
+            return new HitResult(STALE_OBJECT, false);
+        }
+
+        if (inventory.addItem(target.type().itemId(), 1) != 0) {
+            placements.tryAdd(target);
+            return new HitResult(INVENTORY_FULL, false);
+        }
+
+        damageById.remove(target.id());
+
+        return new HitResult(VALID, true);
     }
 
     public Result tryPlace(

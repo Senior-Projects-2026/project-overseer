@@ -104,16 +104,46 @@ public final class WorldObjectRenderer implements Disposable {
     }
 
     /** Emits a brief burst on a server-confirmed tree or rock hit. */
-    public void triggerImpact(int tileX, int tileY, boolean wood) {
-        float x = (tileX + 0.5f) * 32f;
-        float y = (tileY + 0.5f) * 32f;
+    public void triggerImpact(
+        int tileX,
+        int tileY,
+        boolean wood
+    ) {
+        emitImpact(
+            (tileX + 0.5f) * TileRenderer.TILE_SIZE,
+            (tileY + 0.5f) * TileRenderer.TILE_SIZE,
+            wood
+        );
+    }
+
+    public void triggerStructureImpact(PlacedObject object) {
+        PlacementKey.Bounds bounds = object.key().bounds();
+
+        boolean wood = object.type() != ItemType.STONE_WALL
+            && object.type() != ItemType.FURNACE;
+
+        emitImpact(
+            (float) (bounds.x() + bounds.width() / 2),
+            (float) (bounds.y() + bounds.height() / 2),
+            wood
+        );
+    }
+
+    private void emitImpact(float x, float y, boolean wood) {
         for (int i = 0; i < 7; i++) {
             double angle = Math.random() * Math.PI * 2;
             float speed = 18f + (float) Math.random() * 30f;
-            impactParticles.add(new ImpactParticle(x, y,
-                (float) Math.cos(angle) * speed, (float) Math.sin(angle) * speed,
-                wood ? 0.42f : 0.62f, wood ? 0.25f : 0.64f,
-                wood ? 0.12f : 0.70f, 0.32f));
+
+            impactParticles.add(new ImpactParticle(
+                x,
+                y,
+                (float) Math.cos(angle) * speed,
+                (float) Math.sin(angle) * speed,
+                wood ? 0.42f : 0.62f,
+                wood ? 0.25f : 0.64f,
+                wood ? 0.12f : 0.70f,
+                0.32f
+            ));
         }
     }
 

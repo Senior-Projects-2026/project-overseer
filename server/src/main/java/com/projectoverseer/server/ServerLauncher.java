@@ -80,6 +80,7 @@ import com.projectoverseer.server.player.PlayerAdmission;
 import com.projectoverseer.server.weather.WeatherSystem;
 import com.projectoverseer.shared.Network.MoveItemRequest;
 import com.projectoverseer.server.gathering.RockDrops;
+import com.projectoverseer.shared.placement.PlacementProtocol.HitObjectRequest;
 import java.util.function.Consumer;
 
 import com.projectoverseer.server.placement.PlacementHandler;
@@ -377,6 +378,23 @@ public class ServerLauncher {
 
                     if (object instanceof InteractObjectRequest request) {
                         placementHandler.handleInteraction(connection, request);
+                        return;
+                    }
+                    if (object instanceof HitObjectRequest request) {
+                        int playerId = connection.getID();
+                        long now = System.nanoTime();
+
+                        Long lastPunch = lastPunchTime.get(playerId);
+
+                        if (lastPunch != null
+                            && now - lastPunch < PUNCH_COOLDOWN_NS) {
+                            return;
+                        }
+
+                        if (placementHandler.handleHit(connection, request)) {
+                            lastPunchTime.put(playerId, now);
+                        }
+
                         return;
                     }
 

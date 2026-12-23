@@ -46,8 +46,7 @@ public class PlacementHandlerTest {
 
     private final AiSystem ai = new AiSystem();
 
-    private final List<PlacedObjectSync> broadcasts =
-        new ArrayList<>();
+    private final List<Object> broadcasts = new ArrayList<>();
 
     private final List<Object> replies = new ArrayList<>();
 

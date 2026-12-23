@@ -13,6 +13,9 @@ import com.projectoverseer.shared.placement.PlacementProtocol.PlacementRejected;
 import com.projectoverseer.shared.placement.PlacementResult;
 import com.projectoverseer.shared.placement.PlacementKey;
 import com.projectoverseer.shared.placement.PlacementProtocol.InteractObjectRequest;
+import com.projectoverseer.shared.placement.PlacementProtocol.HitObjectRequest;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectHit;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectRemoved;
 
 import java.util.Collection;
 import java.util.Map;
@@ -28,7 +31,7 @@ public final class PlacementHandler {
     private final Map<Integer, Inventory> inventories;
     private final Collection<AiEntity> mobs;
     private final BiConsumer<Connection, Inventory> syncInventory;
-    private final Consumer<PlacedObjectSync> broadcast;
+    private final Consumer<Object> broadcast;
 
     public PlacementHandler(
         PlacementService service,
@@ -36,7 +39,7 @@ public final class PlacementHandler {
         Map<Integer, Inventory> inventories,
         Collection<AiEntity> mobs,
         BiConsumer<Connection, Inventory> syncInventory,
-        Consumer<PlacedObjectSync> broadcast
+        Consumer<Object> broadcast
     ) {
         this.service = service;
         this.players = players;
@@ -113,6 +116,57 @@ public final class PlacementHandler {
         }
 
         broadcast.accept(new PlacedObjectSync(result.object()));
+    }
+
+    public boolean handleHit(
+        Connection connection,
+        HitObjectRequest request
+    ) {
+        CombatPlayer player = activePlayer(
+            connection,
+            request.key()
+        );
+
+        if (player == null) {
+            return false;
+        }
+
+        Inventory inventory = inventories.get(connection.getID());
+
+        PlacementService.HitResult result = service.tryHit(
+            actorsFor(player),
+            inventory,
+            request.selectedSlot(),
+            request.objectId(),
+            request.key()
+        );
+
+        if (!result.status().isValid()) {
+            connection.sendTCP(
+                new PlacementRejected(
+                    request.key(),
+                    result.status()
+                )
+            );
+
+            return false;
+        }
+
+        broadcast.accept(new PlacedObjectHit(
+            request.objectId(),
+            request.key()
+        ));
+
+        if (result.destroyed()) {
+            broadcast.accept(new PlacedObjectRemoved(
+                request.objectId(),
+                request.key()
+            ));
+
+            syncInventory.accept(connection, inventory);
+        }
+
+        return true;
     }
 
     private CombatPlayer activePlayer(
