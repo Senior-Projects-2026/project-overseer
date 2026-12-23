@@ -10,6 +10,10 @@ public interface Targetable {
 
     Vector2 getPosition();
 
+    default Vector2 getGroundPosition() {
+        return getPosition();
+    }
+
     boolean isAlive();
 
     void takeDamage(float amount);

@@ -1,23 +1,27 @@
-
 package com.projectoverseer.gameplay;
 
 import org.junit.Test;
 
 import static org.junit.Assert.*;
+import com.projectoverseer.shared.crafting.CraftingRecipe;
 
 public class ResourceInventoryTest {
 
     @Test
-    public void hotbarHasNineSlotsAndStartsEmpty() {
+    public void inventoryStartsWithNineHotbarAndTwentyBackpackSlots() {
         Inventory inventory = new Inventory();
 
-        assertEquals(9, Inventory.SLOT_COUNT);
+        assertEquals(9, Inventory.HOTBAR_SIZE);
+        assertEquals(20, Inventory.BACKPACK_SIZE);
+        assertEquals(29, Inventory.SLOT_COUNT);
 
         for (int i = 0; i < Inventory.SLOT_COUNT; i++) {
             assertNull(inventory.getSlot(i));
         }
 
         assertEquals(0, inventory.getSelectedSlot());
+        assertNull(inventory.getSelectedItem());
+        assertEquals(0, inventory.getRevision());
     }
 
     @Test
@@ -88,7 +92,7 @@ public class ResourceInventoryTest {
 
         assertEquals(
             0,
-            inventory.addItem("wood", 9 * 64)
+            inventory.addItem("wood", Inventory.SLOT_COUNT * 64)
         );
 
         int revision = inventory.getRevision();
@@ -103,7 +107,7 @@ public class ResourceInventoryTest {
             inventory.getRevision()
         );
 
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < Inventory.SLOT_COUNT; i++) {
             assertEquals(
                 new ItemStack("wood", 64),
                 inventory.getSlot(i)
@@ -117,7 +121,7 @@ public class ResourceInventoryTest {
 
         assertEquals(
             0,
-            inventory.addItem("wood", 8 * 64)
+            inventory.addItem("wood", (Inventory.SLOT_COUNT - 1) * 64)
         );
 
         assertEquals(
@@ -127,7 +131,7 @@ public class ResourceInventoryTest {
 
         assertEquals(
             new ItemStack("stone", 64),
-            inventory.getSlot(8)
+            inventory.getSlot(Inventory.SLOT_COUNT - 1)
         );
     }
 
@@ -307,12 +311,17 @@ public class ResourceInventoryTest {
 
         assertThrows(
             IndexOutOfBoundsException.class,
-            () -> inventory.selectSlot(9)
+            () -> inventory.selectSlot(Inventory.HOTBAR_SIZE)
         );
 
         assertThrows(
             IndexOutOfBoundsException.class,
-            () -> inventory.getSlot(9)
+            () -> inventory.getSlot(-1)
+        );
+
+        assertThrows(
+            IndexOutOfBoundsException.class,
+            () -> inventory.getSlot(Inventory.SLOT_COUNT)
         );
     }
 
@@ -341,5 +350,97 @@ public class ResourceInventoryTest {
         );
 
         assertNull(inventory.getSlot(2));
+    }
+    @Test
+    public void backpackSlotsCanStoreItemsButCannotBeSelected() {
+        Inventory inventory = new Inventory();
+        inventory.selectSlot(8);
+
+        for (int i = Inventory.HOTBAR_SIZE; i < Inventory.SLOT_COUNT; i++) {
+            int slot = i;
+            ItemStack stack = new ItemStack("wood", 1);
+
+            inventory.setSlot(slot, stack);
+
+            assertEquals(stack, inventory.getSlot(slot));
+
+            assertThrows(
+                IndexOutOfBoundsException.class,
+                () -> inventory.selectSlot(slot)
+            );
+
+            assertEquals(8, inventory.getSelectedSlot());
+        }
+    }
+
+    @Test
+    public void craftingUsesBackpackWhenHotbarIsFull() {
+        Inventory inventory = new Inventory();
+
+        for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
+            inventory.setSlot(i, new ItemStack("axe", 1));
+        }
+
+        assertEquals(0, inventory.addItem("wood", 2));
+
+        assertEquals(
+            new ItemStack("wood", 2),
+            inventory.getSlot(Inventory.HOTBAR_SIZE)
+        );
+
+        inventory.setSlot(
+            Inventory.SLOT_COUNT - 1,
+            new ItemStack("stone", 3)
+        );
+
+        assertTrue(inventory.canCraft(CraftingRecipe.PICKAXE));
+        assertTrue(inventory.tryCraft(CraftingRecipe.PICKAXE));
+
+        assertEquals(
+            new ItemStack("pickaxe", 1),
+            inventory.getSlot(Inventory.HOTBAR_SIZE)
+        );
+
+        assertEquals(Inventory.HOTBAR_SIZE, inventory.countItem("axe"));
+        assertEquals(0, inventory.countItem("wood"));
+        assertEquals(0, inventory.countItem("stone"));
+    }
+
+    @Test
+    public void consumptionOnlyChangesTheRequestedHotbarSlot() {
+        Inventory inventory = new Inventory();
+
+        inventory.setSlot(0, new ItemStack("berry", 4));
+        inventory.setSlot(5, new ItemStack("berry", 2));
+        inventory.setSlot(
+            Inventory.HOTBAR_SIZE,
+            new ItemStack("berry", 3)
+        );
+
+        inventory.selectSlot(5);
+
+        int revision = inventory.getRevision();
+
+        assertFalse(
+            inventory.tryConsumeHotbarItem(Inventory.HOTBAR_SIZE, "berry")
+        );
+
+        assertFalse(inventory.tryConsumeHotbarItem(5, "wood"));
+        assertEquals(revision, inventory.getRevision());
+
+        assertTrue(inventory.tryConsumeHotbarItem(5, "berry"));
+        assertEquals(new ItemStack("berry", 1), inventory.getSlot(5));
+
+        assertTrue(inventory.tryConsumeHotbarItem(5, "berry"));
+        assertNull(inventory.getSlot(5));
+
+        assertFalse(inventory.tryConsumeHotbarItem(5, "berry"));
+
+        assertEquals(new ItemStack("berry", 4), inventory.getSlot(0));
+
+        assertEquals(
+            new ItemStack("berry", 3),
+            inventory.getSlot(Inventory.HOTBAR_SIZE)
+        );
     }
 }

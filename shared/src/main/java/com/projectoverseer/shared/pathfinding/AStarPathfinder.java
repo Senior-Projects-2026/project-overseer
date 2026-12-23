@@ -9,11 +9,23 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import com.projectoverseer.shared.placement.PlacementMap;
+import java.util.Objects;
 
 public class AStarPathfinder implements Pathfinder {
     private static final int[][] DIRECTIONS = {
         {0, 1}, {1, 0}, {0, -1}, {-1, 0}
     };
+
+    private final PlacementMap placements;
+
+    public AStarPathfinder() {
+        this(new PlacementMap());
+    }
+
+    public AStarPathfinder(PlacementMap placements) {
+        this.placements = Objects.requireNonNull(placements);
+    }
 
     /**
      * Finds the shortest path between two walkable tiles using A*.
@@ -77,7 +89,7 @@ public class AStarPathfinder implements Pathfinder {
 
                 TilePosition next = new TilePosition((int) nextX, (int) nextY);
 
-                if (!isWalkable(next, chunkMap)) {
+                if (!isWalkable(next, chunkMap) || placements.blocksEdge(position.x(), position.y(), next.x(), next.y())) {
                     continue;
                 }
 
@@ -108,10 +120,9 @@ public class AStarPathfinder implements Pathfinder {
 
         Chunk chunk = chunks.get(chunkKey(chunkX, chunkY));
 
-        return chunk != null && chunk.isWalkable(
-                Chunk.localCoordinate(position.x()),
-                Chunk.localCoordinate(position.y())
-        );
+        return chunk != null &&
+            chunk.isWalkable(Chunk.localCoordinate(position.x()), Chunk.localCoordinate(position.y()))
+            && !placements.blocksTile(position.x(), position.y());
     }
 
     /**

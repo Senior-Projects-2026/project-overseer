@@ -7,6 +7,10 @@ import com.projectoverseer.shared.world.Chunk;
 import com.projectoverseer.shared.world.ResourceType;
 import com.projectoverseer.shared.world.WeatherType;
 import com.projectoverseer.shared.world.WorldResource;
+import com.projectoverseer.shared.items.ItemType;
+import com.projectoverseer.shared.placement.PlacedObject;
+import com.projectoverseer.shared.placement.PlacementMap;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectSync;
 
 import java.util.List;
 import java.util.Random;
@@ -17,17 +21,31 @@ public class WeatherSystem {
     private float timer = 0f;
     private WeatherType currentUniversalWeather = WeatherType.CLEAR;
     private final Random random;
+    private final PlacementMap placements;
 
     public WeatherSystem() {
+        this(new PlacementMap());
+    }
+
+    public WeatherSystem(PlacementMap placements) {
         this(
-            ServerConfig.getFloat("gameplay.weather.duration.seconds", 40f),
-            new Random()
+            ServerConfig.getFloat(
+                "gameplay.weather.duration.seconds",
+                40f
+            ),
+            new Random(),
+            placements
         );
     }
 
     WeatherSystem(float weatherDuration, Random random) {
+        this(weatherDuration, random, new PlacementMap());
+    }
+
+    WeatherSystem(float weatherDuration, Random random, PlacementMap placements) {
         this.weatherDuration = weatherDuration;
         this.random = random;
+        this.placements = placements;
     }
 
     public WeatherType current() {
@@ -41,13 +59,40 @@ public class WeatherSystem {
         List<CampfireUpdated> extinguishedTracking
     ) {
         if (currentUniversalWeather == type) return;
+
         currentUniversalWeather = type;
 
         System.out.println("SERVER: Weather changed to " + type);
         broadcaster.accept(new WeatherSync(type));
 
-        if (type == WeatherType.RAIN || type == WeatherType.SNOW) {
-            extinguishAllCampfires(loadedChunks, broadcaster, extinguishedTracking);
+        if (type.extinguishesCampfires()) {
+            extinguishAllCampfires(
+                loadedChunks,
+                broadcaster,
+                extinguishedTracking
+            );
+
+            extinguishPlacedCampfires(broadcaster);
+        }
+    }
+
+    private void extinguishPlacedCampfires(
+        Consumer<Object> broadcaster
+    ) {
+        for (PlacedObject fire : placements.snapshot()) {
+            if (fire.type() == ItemType.CAMPFIRE
+                && fire.state() == PlacedObject.State.LIT
+                && placements.trySetState(
+                fire,
+                PlacedObject.State.EXTINGUISHED
+            )) {
+
+                broadcaster.accept(
+                    new PlacedObjectSync(
+                        placements.get(fire.key())
+                    )
+                );
+            }
         }
     }
 

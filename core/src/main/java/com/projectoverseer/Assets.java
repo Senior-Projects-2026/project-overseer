@@ -17,10 +17,15 @@ public final class Assets {
     public static final String ITEM_SWORD = "ui/items/dagger.png";
     public static final String ITEM_WOOD = "ui/items/wood.png";
     public static final String ITEM_STONE = "ui/items/stone.png";
+    public static final String ITEM_COAL = "ui/items/coal.png";
     public static final String ITEM_BERRY = "ui/items/berry.png";
     public static final String ITEM_CAMPFIRE = "ui/items/campfire.png";
     public static final String ITEM_WOODEN_FENCE = "ui/items/fence.png";
     public static final String ITEM_STONE_WALL = "ui/items/stone_wall.png";
+    public static final String ITEM_FENCE_GATE = "ui/items/fence_gate.png";
+    public static final String ITEM_LIGHTER = "ui/items/lighter.png";
+    public static final String ITEM_FURNACE = "ui/items/furnace.png";
+    public static final String ITEM_TORCH = "ui/items/torch.png";
 
     // --- HUD ---
     public static final String HUD_HEART_EMPTY = "ui/hud/health/container.png";
@@ -39,6 +44,17 @@ public final class Assets {
     public static final String WORLD_BUSH = "world/bush.png";
     public static final String WORLD_CAMPFIRE = "world/campfire.png";
     public static final String WORLD_CAMPFIRE_EXTINGUISHED = "world/campfire_extinguished.png";
+    public static final String WORLD_FENCE_X = "world/fence_x.png";
+    public static final String WORLD_FENCE_Y = "world/fence_y.png";
+    public static final String WORLD_STONE_WALL_X = "world/stone_wall_x.png";
+    public static final String WORLD_STONE_WALL_Y = "world/stone_wall_y.png";
+    public static final String WORLD_GATE_X_CLOSED = "world/fence_gate_x_closed.png";
+    public static final String WORLD_GATE_Y_CLOSED = "world/fence_gate_y_closed.png";
+    public static final String WORLD_GATE_X_OPEN = "world/fence_gate_x_open.png";
+    public static final String WORLD_GATE_Y_OPEN = "world/fence_gate_y_open.png";
+    public static final String WORLD_FURNACE_UNLIT = "world/furnace_unlit.png";
+    public static final String WORLD_FURNACE_LIT = "world/furnace_lit.png";
+    public static final String WORLD_TORCH = "world/torch.png";
 
     // --- Audio ---
     public static final String MUSIC_MENU = "sounds/background/menu_background.mp3";

@@ -8,43 +8,94 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
+import com.projectoverseer.shared.crafting.Ingredient;
 import com.projectoverseer.shared.crafting.CraftingRecipe;
 
 public class CraftingInventoryTest {
 
     @Test
     public void craftingEachRecipeConsumesExactMaterials() {
-        for (CraftingRecipe recipe : CraftingRecipe.values()) {
-            Inventory inventory = new Inventory();
-            inventory.addItem("wood", 10);
-            inventory.addItem("stone", 10);
-
-            assertTrue(inventory.tryCraft(recipe));
-            assertEquals(10 - recipe.getWoodCost(), inventory.countItem("wood"));
-            assertEquals(10 - recipe.getStoneCost(), inventory.countItem("stone"));
-            assertEquals(1, inventory.countItem(recipe.getItemId()));
-        }
+        assertCraftWithSurplus(3);
     }
 
     @Test
     public void craftingAtExactCostRemovesRequiredMaterials() {
+        assertCraftWithSurplus(0);
+    }
+
+    @Test
+    public void oneMissingUnitOfAnyIngredientPreventsCrafting() {
         for (CraftingRecipe recipe : CraftingRecipe.values()) {
-            Inventory inventory = new Inventory();
+            for (Ingredient ingredient : recipe.ingredients()) {
+                Inventory inventory = inventoryFor(recipe, 0);
 
-            if (recipe.getWoodCost() > 0) {
-                inventory.addItem("wood", recipe.getWoodCost());
+                assertEquals(
+                    1,
+                    inventory.removeItem(ingredient.type().itemId(), 1)
+                );
+
+                assertUnchangedAfterFailure(inventory, recipe);
             }
-
-            if (recipe.getStoneCost() > 0) {
-                inventory.addItem("stone", recipe.getStoneCost());
-            }
-
-            assertTrue(inventory.tryCraft(recipe));
-
-            assertEquals(0, inventory.countItem("wood"));
-            assertEquals(0, inventory.countItem("stone"));
-            assertEquals(1, inventory.countItem(recipe.getItemId()));
         }
+    }
+
+    @Test
+    public void fullInventoryUsesSmallerStackToFreeASlot() {
+        Inventory inventory = fullInventoryWith(
+            new ItemStack("wood", 6)
+        );
+
+        assertPreview(
+            inventory,
+            CraftingRecipe.WOODEN_FENCE,
+            true
+        );
+
+        assertTrue(
+            inventory.tryCraft(CraftingRecipe.WOODEN_FENCE)
+        );
+
+        assertEquals(
+            new ItemStack("wood", 64),
+            inventory.getSlot(0)
+        );
+
+        assertEquals(
+            new ItemStack("wooden_fence", 1),
+            inventory.getSlot(1)
+        );
+    }
+
+    @Test
+    public void fullInventoryCanMergeResultUntilStackIsFull() {
+        Inventory inventory = fullInventoryWith(
+            new ItemStack("wooden_fence", 15)
+        );
+
+        assertPreview(
+            inventory,
+            CraftingRecipe.WOODEN_FENCE,
+            true
+        );
+
+        assertTrue(
+            inventory.tryCraft(CraftingRecipe.WOODEN_FENCE)
+        );
+
+        assertEquals(
+            new ItemStack("wood", 58),
+            inventory.getSlot(0)
+        );
+
+        assertEquals(
+            new ItemStack("wooden_fence", 16),
+            inventory.getSlot(1)
+        );
+
+        assertUnchangedAfterFailure(
+            inventory,
+            CraftingRecipe.WOODEN_FENCE
+        );
     }
 
     @Test
@@ -293,19 +344,109 @@ public class CraftingInventoryTest {
         assertArrayEquals(snapshot(server), snapshot(client));
     }
 
-    private static void assertUnchangedAfterFailure(
-            Inventory inventory, CraftingRecipe recipe
+    private static Inventory inventoryFor(
+        CraftingRecipe recipe,
+        int surplus
+    ) {
+        Inventory inventory = new Inventory();
+
+        for (Ingredient ingredient : recipe.ingredients()) {
+            int remaining = inventory.addItem(
+                ingredient.type().itemId(),
+                ingredient.quantity() + surplus
+            );
+
+            assertEquals(recipe.name(), 0, remaining);
+        }
+
+        return inventory;
+    }
+
+    private static void assertCraftWithSurplus(int surplus) {
+        for (CraftingRecipe recipe : CraftingRecipe.values()) {
+            Inventory inventory = inventoryFor(recipe, surplus);
+
+            inventory.selectSlot(2);
+
+            assertPreview(inventory, recipe, true);
+
+            assertTrue(
+                recipe.name(),
+                inventory.tryCraft(recipe)
+            );
+
+            assertEquals(2, inventory.getSelectedSlot());
+
+            for (Ingredient ingredient : recipe.ingredients()) {
+                String id = ingredient.type().itemId();
+
+                assertEquals(
+                    recipe.name(),
+                    surplus,
+                    inventory.countItem(id)
+                );
+            }
+
+            assertEquals(
+                recipe.name(),
+                recipe.resultQuantity(),
+                inventory.countItem(recipe.getItemId())
+            );
+        }
+    }
+
+    private static Inventory fullInventoryWith(ItemStack secondSlot) {
+        Inventory inventory = new Inventory();
+
+        inventory.setSlot(0, new ItemStack("wood", 64));
+        inventory.setSlot(1, secondSlot);
+
+        for (int i = 2; i < Inventory.SLOT_COUNT; i++) {
+            inventory.setSlot(i, new ItemStack("axe", 1));
+        }
+
+        return inventory;
+    }
+
+    private static void assertPreview(
+        Inventory inventory,
+        CraftingRecipe recipe,
+        boolean expected
     ) {
         ItemStack[] before = snapshot(inventory);
         int revision = inventory.getRevision();
         int selection = inventory.getSelectedSlot();
 
-        assertFalse(inventory.tryCraft(recipe));
+        assertEquals(
+            recipe.name(),
+            expected,
+            inventory.canCraft(recipe)
+        );
+
         assertArrayEquals(before, snapshot(inventory));
         assertEquals(revision, inventory.getRevision());
         assertEquals(selection, inventory.getSelectedSlot());
     }
 
+    private static void assertUnchangedAfterFailure(
+        Inventory inventory,
+        CraftingRecipe recipe
+    ) {
+        assertPreview(inventory, recipe, false);
+
+        ItemStack[] before = snapshot(inventory);
+        int revision = inventory.getRevision();
+        int selection = inventory.getSelectedSlot();
+
+        assertFalse(
+            recipe.name(),
+            inventory.tryCraft(recipe)
+        );
+
+        assertArrayEquals(before, snapshot(inventory));
+        assertEquals(revision, inventory.getRevision());
+        assertEquals(selection, inventory.getSelectedSlot());
+    }
     private static ItemStack[] snapshot(Inventory inventory) {
         ItemStack[] state = new ItemStack[Inventory.SLOT_COUNT];
         for (int i = 0; i < Inventory.SLOT_COUNT; i++) {

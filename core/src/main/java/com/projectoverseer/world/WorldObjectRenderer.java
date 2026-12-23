@@ -3,6 +3,7 @@ package com.projectoverseer.world;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
 
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
@@ -18,10 +19,25 @@ import com.projectoverseer.entities.Player;
 import com.projectoverseer.shared.Network.MobSnapshot;
 import com.projectoverseer.shared.world.Chunk;
 import com.projectoverseer.shared.world.WorldResource;
+import com.badlogic.gdx.Gdx;
+import com.projectoverseer.ItemIconRegistry;
+import com.projectoverseer.shared.items.ItemType;
+import com.projectoverseer.shared.placement.PlacedObject;
+import com.projectoverseer.gameplay.PlacementPreviewController.Preview;
+import com.projectoverseer.shared.placement.PlacementKey;
+import com.projectoverseer.shared.world.WeatherType;
+import com.projectoverseer.shared.placement.PlacementMap;
 
 
 /** Draws resources, players, and mobs in a common back-to-front ground-Y order. */
 public final class WorldObjectRenderer implements Disposable {
+
+    private static final Comparator<DrawEntry> DRAW_ORDER =
+        Comparator.comparingDouble(DrawEntry::groundY)
+            .reversed()
+            .thenComparingInt(entry -> entry.mob() != null ? 0 : 1)
+            .thenComparingDouble(DrawEntry::x);
+
     private final List<Texture> textures = new ArrayList<>();
     private final List<DrawEntry> entries = new ArrayList<>();
 
@@ -29,8 +45,7 @@ public final class WorldObjectRenderer implements Disposable {
     private final TextureRegion[] rocks;
     private final TextureRegion berryBush;
     private final TextureRegion depletedBush;
-    private final Animation<TextureRegion> campfire;
-    private final TextureRegion campfireExtinguished;
+    private final PlacementTextureRegistry placementTextures;
     private float animationTime;
 
     private static final float TREE_SHAKE_DURATION = 0.18f;
@@ -39,7 +54,7 @@ public final class WorldObjectRenderer implements Disposable {
     private final List<ImpactParticle> impactParticles = new ArrayList<>();
     private final Texture particleTexture;
 
-    public WorldObjectRenderer() {
+    public WorldObjectRenderer(ItemIconRegistry itemIcons) {
         try {
             Pixmap pixel = new Pixmap(4, 4, Pixmap.Format.RGBA8888);
             pixel.setColor(1f, 1f, 1f, 1f);
@@ -47,18 +62,49 @@ public final class WorldObjectRenderer implements Disposable {
             particleTexture = new Texture(pixel);
             pixel.dispose();
             particleTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+
             // Regions remove empty padding in the original generated PNGs without
             // rewriting them. Anchors and world dimensions are in ResourceAppearance.
             tree = load(Assets.WORLD_TREE, 22, 73, 1057, 1308);
+
             rocks = new TextureRegion[]{
                 load(Assets.WORLD_ROCK_1, 346, 278, 759, 609),
                 load(Assets.WORLD_ROCK_2, 48, 228, 1440, 684),
                 load(Assets.WORLD_ROCK_3, 234, 173, 1080, 708)
             };
+
             berryBush = load(Assets.WORLD_BERRY_BUSH, 0, 0, 500, 500);
             depletedBush = load(Assets.WORLD_BUSH, 0, 0, 500, 500);
-            campfire = loadAnimation(Assets.WORLD_CAMPFIRE, 256, 1024, 0.12f);
-            campfireExtinguished = loadCampfireExtinguished(Assets.WORLD_CAMPFIRE_EXTINGUISHED, 3);
+
+            placementTextures = new PlacementTextureRegistry(
+                (type, path) -> loadPlacement(itemIcons, type, path),
+
+                loadAnimation(
+                    itemIcons,
+                    ItemType.CAMPFIRE,
+                    Assets.WORLD_CAMPFIRE,
+                    0.12f
+                ),
+
+                loadCampfireExtinguished(
+                    Assets.WORLD_CAMPFIRE_EXTINGUISHED,
+                    3
+                ),
+
+                loadAnimation(
+                    itemIcons,
+                    ItemType.FURNACE,
+                    Assets.WORLD_FURNACE_LIT,
+                    0.12f
+                ),
+
+                loadAnimation(
+                    itemIcons,
+                    ItemType.TORCH,
+                    Assets.WORLD_TORCH,
+                    0.10f
+                )
+            );
         } catch (RuntimeException e) {
             dispose();
             throw e;
@@ -66,16 +112,46 @@ public final class WorldObjectRenderer implements Disposable {
     }
 
     /** Emits a brief burst on a server-confirmed tree or rock hit. */
-    public void triggerImpact(int tileX, int tileY, boolean wood) {
-        float x = (tileX + 0.5f) * 32f;
-        float y = (tileY + 0.5f) * 32f;
+    public void triggerImpact(
+        int tileX,
+        int tileY,
+        boolean wood
+    ) {
+        emitImpact(
+            (tileX + 0.5f) * TileRenderer.TILE_SIZE,
+            (tileY + 0.5f) * TileRenderer.TILE_SIZE,
+            wood
+        );
+    }
+
+    public void triggerStructureImpact(PlacedObject object) {
+        PlacementKey.Bounds bounds = object.key().bounds();
+
+        boolean wood = object.type() != ItemType.STONE_WALL
+            && object.type() != ItemType.FURNACE;
+
+        emitImpact(
+            (float) (bounds.x() + bounds.width() / 2),
+            (float) (bounds.y() + bounds.height() / 2),
+            wood
+        );
+    }
+
+    private void emitImpact(float x, float y, boolean wood) {
         for (int i = 0; i < 7; i++) {
             double angle = Math.random() * Math.PI * 2;
             float speed = 18f + (float) Math.random() * 30f;
-            impactParticles.add(new ImpactParticle(x, y,
-                (float) Math.cos(angle) * speed, (float) Math.sin(angle) * speed,
-                wood ? 0.42f : 0.62f, wood ? 0.25f : 0.64f,
-                wood ? 0.12f : 0.70f, 0.32f));
+
+            impactParticles.add(new ImpactParticle(
+                x,
+                y,
+                (float) Math.cos(angle) * speed,
+                (float) Math.sin(angle) * speed,
+                wood ? 0.42f : 0.62f,
+                wood ? 0.25f : 0.64f,
+                wood ? 0.12f : 0.70f,
+                0.32f
+            ));
         }
     }
 
@@ -98,30 +174,287 @@ public final class WorldObjectRenderer implements Disposable {
         batch.setColor(1f, 1f, 1f, 1f);
     }
 
-    private TextureRegion load(String path, int x, int y, int width, int height) {
-        Texture texture = new Texture(path);
-        textures.add(texture);
-        texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        return new TextureRegion(texture, x, y, width, height);
+    public void renderPlacementPreview(
+        SpriteBatch batch,
+        Preview preview,
+        WeatherType weather,
+        PlacementMap structures
+    ){
+        if (preview == null) {
+            return;
+        }
+
+        PlacementKey key = preview.key();
+
+        PlacementKey.Bounds bounds = key.bounds();
+
+        ResourceAppearance.Placement sprite =
+            ResourceAppearance.placement(
+                preview.type(),
+                key
+            ).withCorners(
+                preview.type(),
+                key,
+                structures
+            );
+
+        TextureRegion region = placementTextures.previewRegion(
+            preview,
+            weather,
+            animationTime
+        );
+
+        float red = preview.canPlace() ? 0.25f : 1f;
+        float green = preview.canPlace() ? 1f : 0.22f;
+
+        float previousColor = batch.getPackedColor();
+
+        try {
+            batch.setColor(
+                red,
+                green,
+                0.25f,
+                0.30f
+            );
+
+            batch.draw(
+                particleTexture,
+                (float) bounds.x(),
+                (float) bounds.y(),
+                (float) bounds.width(),
+                (float) bounds.height()
+            );
+
+            batch.setColor(
+                red,
+                green,
+                0.35f,
+                0.72f
+            );
+
+            drawSprite(
+                batch,
+                region,
+                sprite,
+                sprite.x()
+            );
+        } finally {
+            batch.setPackedColor(previousColor);
+        }
     }
 
-    private TextureRegion loadCampfireExtinguished(String path, int frameIndex) {
-        Texture texture = new Texture(path);
-        textures.add(texture);
-        texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
-        int frameWidth = texture.getWidth() / 6;
-        int frameHeight = texture.getHeight();
-        return new TextureRegion(texture, frameIndex * frameWidth, 0, frameWidth, frameHeight);
+    private TextureRegion placementIcon(
+        ItemIconRegistry icons,
+        ItemType type,
+        String path
+    ) {
+        Gdx.app.log(
+            "Placement",
+            "Missing " + path + ", using icon for " + type.itemId()
+        );
+
+        return new TextureRegion(icons.texture(type));
     }
 
-    private Animation<TextureRegion> loadAnimation(String path, int frameWidth, int frameHeight, float frameDuration) {
+    private static TextureRegion crop(
+        Texture texture,
+        ResourceAppearance.SpriteCrop area
+    ) {
+        return crop(
+            texture,
+            area.x(),
+            area.y(),
+            area.width(),
+            area.height()
+        );
+    }
+
+    private static TextureRegion crop(
+        Texture texture,
+        int x,
+        int y,
+        int width,
+        int height
+    ) {
+        float scale = texture.getWidth() / 2048f;
+
+        int left = Math.round(x * scale);
+        int top = Math.round(y * scale);
+
+        return new TextureRegion(
+            texture,
+            left,
+            top,
+            Math.round((x + width) * scale) - left,
+            Math.round((y + height) * scale) - top
+        );
+    }
+
+    private Animation<TextureRegion> loadAnimation(
+        ItemIconRegistry icons,
+        ItemType type,
+        String path,
+        float frameDuration
+    ) {
+        if (!Gdx.files.internal(path).exists()) {
+            return new Animation<>(
+                frameDuration,
+                placementIcon(icons, type, path)
+            );
+        }
+
+        Texture sheet = loadTexture(path);
+
+        TextureRegion[] frames = switch (path) {
+            case Assets.WORLD_CAMPFIRE ->
+                TextureRegion.split(sheet, 256, 1024)[0];
+
+            case Assets.WORLD_FURNACE_LIT ->
+                framesAt(
+                    sheet,
+                    352,
+                    300,
+                    426,
+                    36, 371, 706, 1042, 1377, 1712
+                );
+
+            case Assets.WORLD_TORCH ->
+                framesAt(
+                    sheet,
+                    256,
+                    192,
+                    768,
+                    84, 417, 757, 1098, 1438, 1774
+                );
+
+            default -> throw new IllegalArgumentException(
+                "Unknown animation: " + path
+            );
+        };
+
+        Animation<TextureRegion> animation =
+            new Animation<>(frameDuration, frames);
+
+        animation.setPlayMode(Animation.PlayMode.LOOP);
+
+        return animation;
+    }
+
+    private static TextureRegion[] framesAt(
+        Texture sheet,
+        int y,
+        int width,
+        int height,
+        int... offsetsX
+    ) {
+        TextureRegion[] frames = new TextureRegion[offsetsX.length];
+
+        for (int i = 0; i < frames.length; i++) {
+            frames[i] = crop(
+                sheet,
+                offsetsX[i],
+                y,
+                width,
+                height
+            );
+        }
+
+        return frames;
+    }
+    private TextureRegion loadPlacement(
+        ItemIconRegistry icons,
+        ItemType type,
+        String path
+    ) {
+        if (!Gdx.files.internal(path).exists()) {
+            return placementIcon(icons, type, path);
+        }
+
+        Texture texture = loadTexture(path);
+
+        return switch (path) {
+            case Assets.WORLD_FENCE_X ->
+                crop(texture, 0, 656, 2048, 735);
+
+            case Assets.WORLD_FENCE_Y ->
+                crop(texture, 922, 72, 204, 1976);
+
+            case Assets.WORLD_STONE_WALL_X ->
+                crop(texture, ResourceAppearance.WALL_X);
+
+            case Assets.WORLD_STONE_WALL_Y ->
+                crop(texture, ResourceAppearance.WALL_Y);
+
+            case Assets.WORLD_GATE_X_CLOSED, Assets.WORLD_GATE_X_OPEN ->
+                crop(texture, 176, 420, 1696, 1260);
+
+            case Assets.WORLD_GATE_Y_CLOSED ->
+                crop(texture, 880, 120, 288, 1826);
+
+            case Assets.WORLD_GATE_Y_OPEN ->
+                crop(texture, 880, 120, 576, 1826);
+
+            case Assets.WORLD_FURNACE_UNLIT ->
+                crop(texture, 458, 134, 1132, 1608);
+
+            default -> new TextureRegion(texture);
+        };
+    }
+
+    private Texture loadTexture(String path) {
         Texture texture = new Texture(path);
+
         textures.add(texture);
 
         texture.setFilter(
             Texture.TextureFilter.Nearest,
             Texture.TextureFilter.Nearest
         );
+
+        return texture;
+    }
+
+    private TextureRegion load(
+        String path,
+        int x,
+        int y,
+        int width,
+        int height
+    ) {
+        return new TextureRegion(
+            loadTexture(path),
+            x,
+            y,
+            width,
+            height
+        );
+    }
+
+    private TextureRegion loadCampfireExtinguished(
+        String path,
+        int frameIndex
+    ) {
+        Texture texture = loadTexture(path);
+
+        int frameWidth = texture.getWidth() / 6;
+        int frameHeight = texture.getHeight();
+
+        return new TextureRegion(
+            texture,
+            frameIndex * frameWidth,
+            0,
+            frameWidth,
+            frameHeight
+        );
+    }
+
+    private Animation<TextureRegion> loadAnimation(
+        String path,
+        int frameWidth,
+        int frameHeight,
+        float frameDuration
+    ) {
+        Texture texture = loadTexture(path);
 
         TextureRegion[][] frames = TextureRegion.split(
             texture,
@@ -134,6 +467,7 @@ public final class WorldObjectRenderer implements Disposable {
             ];
 
         int index = 0;
+
         for (TextureRegion[] row : frames) {
             for (TextureRegion frame : row) {
                 animationFrames[index++] = frame;
@@ -148,53 +482,197 @@ public final class WorldObjectRenderer implements Disposable {
         return animation;
     }
 
-    /** Caller owns the begun batch, configured with the world camera projection. */
-    public void render(SpriteBatch batch, Iterable<Chunk> chunks, OrthographicCamera camera,
-                       Player localPlayer, Iterable<Player> otherPlayers,
-                       Iterable<MobSnapshot> mobs, MobRenderer mobRenderer) {
-        entries.clear();
-        VisibleTileBounds view = VisibleTileBounds.fromView(camera.position.x, camera.position.y,
-            camera.viewportWidth, camera.viewportHeight, camera.zoom);
-
-        animationTime += com.badlogic.gdx.Gdx.graphics.getDeltaTime();
-
+    private void addResources(
+        Iterable<Chunk> chunks,
+        VisibleTileBounds view
+    ) {
         for (Chunk chunk : chunks) {
             for (WorldResource resource : chunk.getResources()) {
-                ResourceAppearance.Placement placement = ResourceAppearance.placement(resource);
-                if (!placement.intersects(view)) continue;
+                ResourceAppearance.Placement p =
+                    ResourceAppearance.placement(resource);
+
+                if (!p.intersects(view)) {
+                    continue;
+                }
+
                 TextureRegion region = switch (resource.type()) {
                     case TREE -> tree;
+
                     case ROCK -> rocks[ResourceAppearance.rockVariant(
                         resource.tileX(),
                         resource.tileY()
                     )];
-                    case BERRY_BUSH -> resource.count() > 0 ? berryBush : depletedBush;
-                    case CAMPFIRE -> resource.count() > 0 ? campfire.getKeyFrame(animationTime) : campfireExtinguished;
+
+                    case BERRY_BUSH ->
+                        resource.count() > 0
+                            ? berryBush
+                            : depletedBush;
+
+                    case CAMPFIRE ->
+                        placementTextures.campfireFrame(
+                            resource.count() > 0,
+                            animationTime
+                        );
                 };
 
-                float drawX = placement.x() + getResourceShakeX(resource.tileX(), resource.tileY());
+                float shake = getResourceShakeX(
+                    resource.tileX(),
+                    resource.tileY()
+                );
+
+                addSprite(p, region, shake);
+            }
+        }
+    }
+
+    private void addStructures(
+        PlacementMap structures,
+        VisibleTileBounds view
+    ) {
+        for (PlacedObject object : structures.values()) {
+            ResourceAppearance.Placement p =
+                ResourceAppearance.placement(object)
+                    .withCorners(
+                        object.type(),
+                        object.key(),
+                        structures
+                    );
+
+            if (!p.intersects(view)) {
+                continue;
+            }
+
+            addSprite(
+                p,
+                placementTextures.region(object, animationTime),
+                0f
+            );
+        }
+    }
+
+    private static void drawSprite(
+        SpriteBatch batch,
+        TextureRegion region,
+        ResourceAppearance.Placement p,
+        float x
+    ) {
+        float left = p.leftCap();
+        float right = p.rightCap();
+
+        float width = p.width() - left - right;
+
+        batch.draw(
+            region,
+            x + left,
+            p.y(),
+            width,
+            p.height()
+        );
+
+        if (left == 0f && right == 0f) {
+            return;
+        }
+
+        float u = region.getU();
+        float u2 = region.getU2();
+
+        float scale = (u2 - u) / width;
+
+        if (left > 0f) {
+            batch.draw(
+                region.getTexture(),
+                x,
+                p.y(),
+                left,
+                p.height(),
+                u2 - left * scale,
+                region.getV2(),
+                u2,
+                region.getV()
+            );
+        }
+
+        if (right > 0f) {
+            batch.draw(
+                region.getTexture(),
+                x + left + width,
+                p.y(),
+                right,
+                p.height(),
+                u,
+                region.getV2(),
+                u + right * scale,
+                region.getV()
+            );
+        }
+    }
+
+    private void addSprite(
+        ResourceAppearance.Placement p,
+        TextureRegion region,
+        float offsetX
+    ) {
+        entries.add(new DrawEntry(
+            p.groundY(),
+            p.x() + offsetX,
+            region,
+            p,
+            null,
+            null
+        ));
+    }
+
+    /** Caller owns the begun batch, configured with the world camera projection. */
+    public void render(
+        SpriteBatch batch,
+        Iterable<Chunk> chunks,
+        PlacementMap structures,
+        OrthographicCamera camera,
+        Player localPlayer,
+        Iterable<Player> otherPlayers,
+        Iterable<MobSnapshot> mobs,
+        MobRenderer mobRenderer
+    ) {
+        entries.clear();
+
+        VisibleTileBounds view = VisibleTileBounds.fromView(
+            camera.position.x,
+            camera.position.y,
+            camera.viewportWidth,
+            camera.viewportHeight,
+            camera.zoom
+        );
+
+        animationTime += Gdx.graphics.getDeltaTime();
+
+        addResources(chunks, view);
+        addStructures(structures, view);
+
+        addPlayer(localPlayer);
+
+        for (Player player : otherPlayers) {
+            addPlayer(player);
+        }
+
+        if (mobs != null && mobRenderer != null) {
+            for (MobSnapshot mob : mobs) {
+                if (mob == null) {
+                    continue;
+                }
 
                 entries.add(new DrawEntry(
-                    placement.groundY(),
-                    drawX,
-                    region,
-                    placement,
+                    mob.y,
+                    mob.x,
                     null,
-                    null
+                    null,
+                    null,
+                    mob
                 ));
             }
         }
-        addPlayer(localPlayer);
-        for (Player player : otherPlayers) addPlayer(player);
-        if (mobs != null && mobRenderer != null) {
-            for (MobSnapshot mob : mobs) {
-                if (mob == null) continue;
-                float feetY = mob.y - MobRenderer.SIZE / 2f;
-                entries.add(new DrawEntry(feetY, mob.x - MobRenderer.SIZE / 2f, null, null, null, mob));
-            }
-        }
-        entries.sort(Comparator.comparingDouble(DrawEntry::groundY).reversed()
-            .thenComparingDouble(DrawEntry::x));
+
+        entries.sort(DRAW_ORDER);
+
         for (DrawEntry entry : entries) {
             if (entry.player() != null) {
                 entry.player().render(batch);
@@ -202,12 +680,12 @@ public final class WorldObjectRenderer implements Disposable {
                 mobRenderer.renderOne(batch, entry.mob());
             } else {
                 ResourceAppearance.Placement p = entry.placement();
-                batch.draw(
+
+                drawSprite(
+                    batch,
                     entry.region(),
-                    entry.x(),
-                    p.y(),
-                    p.width(),
-                    p.height()
+                    p,
+                    entry.x()
                 );
             }
         }
@@ -216,6 +694,48 @@ public final class WorldObjectRenderer implements Disposable {
 
     private void addPlayer(Player player) {
         entries.add(new DrawEntry(player.getY(), player.getX(), null, null, player, null));
+    }
+
+    public PlacedObject findStructureAt(
+        PlacementMap structures,
+        float worldX,
+        float worldY,
+        Predicate<PlacedObject> selectable
+    ) {
+        PlacedObject selected = null;
+        ResourceAppearance.Placement best = null;
+
+        for (PlacedObject object : structures.values()) {
+            if (!selectable.test(object)) {
+                continue;
+            }
+
+            ResourceAppearance.Placement p =
+                ResourceAppearance.placement(object)
+                    .withCorners(
+                        object.type(),
+                        object.key(),
+                        structures
+                    );
+
+            if (worldX < p.x()
+                || worldX > p.x() + p.width()
+                || worldY < p.y()
+                || worldY > p.y() + p.height()) {
+                continue;
+            }
+
+            if (best == null
+                || p.groundY() < best.groundY()
+                || (p.groundY() == best.groundY()
+                && p.x() > best.x())) {
+
+                selected = object;
+                best = p;
+            }
+        }
+
+        return selected;
     }
 
     public WorldResource findResourceAt(

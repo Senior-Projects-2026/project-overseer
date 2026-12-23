@@ -1,15 +1,6 @@
 package com.projectoverseer;
 
-import java.io.IOException;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
-import com.badlogic.gdx.ApplicationAdapter;
-import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.Input;
+import com.badlogic.gdx.*;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
@@ -18,65 +9,50 @@ import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.Timer;
 import com.badlogic.gdx.utils.viewport.FitViewport;
-import com.badlogic.gdx.InputAdapter;
-import com.badlogic.gdx.InputMultiplexer;
-
 import com.esotericsoftware.kryonet.Client;
 import com.esotericsoftware.kryonet.Connection;
 import com.esotericsoftware.kryonet.Listener;
-
 import com.projectoverseer.config.ClientConfig;
 import com.projectoverseer.entities.Player;
 import com.projectoverseer.environment.DayNightRenderer;
 import com.projectoverseer.environment.WeatherRenderer;
-import com.projectoverseer.gameplay.Inventory;
+import com.projectoverseer.gameplay.InventoryController;
 import com.projectoverseer.gameplay.ItemStack;
 import com.projectoverseer.shared.Network;
-import com.projectoverseer.shared.Network.AttackAccepted;
-import com.projectoverseer.shared.Network.AttackRequest;
-import com.projectoverseer.shared.Network.BerryBushUpdated;
-import com.projectoverseer.shared.Network.CampfireHit;
-import com.projectoverseer.shared.Network.CampfireRemoved;
-import com.projectoverseer.shared.Network.CampfireUpdated;
-import com.projectoverseer.shared.Network.CollectBerryBush;
-import com.projectoverseer.shared.Network.ConsumeItemRequest;
-import com.projectoverseer.shared.Network.CraftRequest;
-import com.projectoverseer.shared.Network.CraftResult;
-import com.projectoverseer.shared.Network.GameEnd;
-import com.projectoverseer.shared.Network.InventorySync;
-import com.projectoverseer.shared.Network.MobSnapshot;
-import com.projectoverseer.shared.Network.MobSync;
-import com.projectoverseer.shared.Network.Ping;
-import com.projectoverseer.shared.Network.PlayerHealth;
-import com.projectoverseer.shared.Network.PlayerHunger;
-import com.projectoverseer.shared.Network.PlayerLeft;
-import com.projectoverseer.shared.Network.PlayerPosition;
-import com.projectoverseer.shared.Network.PositionUpdate;
-import com.projectoverseer.shared.Network.PunchCampfire;
-import com.projectoverseer.shared.Network.PunchRock;
-import com.projectoverseer.shared.Network.PunchTree;
-import com.projectoverseer.shared.Network.RespawnRequest;
-import com.projectoverseer.shared.Network.RockHit;
-import com.projectoverseer.shared.Network.RockRemoved;
-import com.projectoverseer.shared.Network.TimeSync;
-import com.projectoverseer.shared.Network.TreeHit;
-import com.projectoverseer.shared.Network.TreeRemoved;
-import com.projectoverseer.shared.Network.WeatherSync;
-import com.projectoverseer.shared.Network.Welcome;
+import com.projectoverseer.shared.Network.*;
+import com.projectoverseer.shared.chat.ChatMessage;
+import com.projectoverseer.shared.player.JoinRejected;
+import com.projectoverseer.shared.player.JoinRequest;
+import com.projectoverseer.shared.player.PlayerName;
 import com.projectoverseer.shared.world.*;
 import com.projectoverseer.shared.world.generation.WorldGenerator;
-import com.projectoverseer.ui.CraftingMenu;
-import com.projectoverseer.ui.GameHUD;
-import com.projectoverseer.ui.MainMenu;
-import com.projectoverseer.ui.RespawnScreen;
-import com.projectoverseer.world.TileRenderer;
+import com.projectoverseer.ui.*;
 import com.projectoverseer.world.MobRenderer;
+import com.projectoverseer.world.TileRenderer;
 import com.projectoverseer.world.WorldObjectRenderer;
-import com.projectoverseer.shared.chat.ChatMessage;
-import com.projectoverseer.ui.ChatUI;
-import com.projectoverseer.shared.player.JoinRequest;
-import com.projectoverseer.shared.player.JoinRejected;
-import com.projectoverseer.shared.player.PlayerName;
+import com.projectoverseer.ui.InventoryMenu;
+import com.projectoverseer.gameplay.PlacementSyncController;
+import com.projectoverseer.shared.placement.PlacementMap;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectSync;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectRemoved;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacementRejected;
+import com.projectoverseer.gameplay.PlacementPreviewController;
+import com.projectoverseer.gameplay.PlacementPreviewController.Preview;
+import com.projectoverseer.shared.placement.PlacementActors;
+import com.projectoverseer.shared.placement.PlacementKey.Bounds;
+import com.projectoverseer.shared.placement.PlacementRules;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlaceObjectRequest;
+import com.projectoverseer.shared.items.ItemType;
+import com.projectoverseer.shared.placement.PlacedObject;
+import com.projectoverseer.shared.placement.PlacementProtocol.InteractObjectRequest;
+import com.projectoverseer.shared.placement.PlacementAnchor;
+import com.projectoverseer.shared.placement.PlacementKey;
+import com.projectoverseer.shared.placement.PlacementProtocol.HitObjectRequest;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectHit;
+import com.projectoverseer.shared.placement.PlacementProtocol.LightCampfireRequest;
+
+import java.io.IOException;
+import java.util.*;
 
 
 /**
@@ -108,6 +84,18 @@ public class Main extends ApplicationAdapter {
     private final Map<Integer, Player> otherPlayers = new HashMap<>();
     private final Map<Integer, Long> movementRevisions = new HashMap<>();
     private final Map<String, MobSnapshot> mobs = new HashMap<>();
+    private final PlacementMap placements = new PlacementMap();
+    private final PlacementSyncController placementSync =
+        new PlacementSyncController(placements);
+    private final PlacementPreviewController placementPreview =
+        new PlacementPreviewController(
+            new PlacementRules(placements, this::loadedChunkAt),
+            this::placementActors
+        );
+
+    private final Vector2 hudPoint = new Vector2();
+    private final Vector3 worldPoint = new Vector3();
+    private volatile long connectionGeneration;
     private TileRenderer tileRenderer;
     private WorldObjectRenderer worldObjectRenderer;
     private MobRenderer mobRenderer;
@@ -119,8 +107,11 @@ public class Main extends ApplicationAdapter {
     private int lastChunkY = Integer.MIN_VALUE;
     private List<Chunk> chunks;
 
+    private ItemIconRegistry itemIcons;
     private GameHUD hud;
     private CraftingMenu craftingMenu;
+    private InventoryController inventoryController;
+    private InventoryMenu inventoryMenu;
     private ChatUI chatUI;
     private InputMultiplexer gameplayInput;
 
@@ -148,23 +139,39 @@ public class Main extends ApplicationAdapter {
         int camHeight = ClientConfig.getInt("camera.viewport.height", 360);
         viewport = new FitViewport(camWidth, camHeight, camera);
         tileRenderer = new TileRenderer();
-        worldObjectRenderer = new WorldObjectRenderer();
+        itemIcons = new ItemIconRegistry();
+        worldObjectRenderer = new WorldObjectRenderer(itemIcons);
         mobRenderer = new MobRenderer();
         chunks = List.of();
         dayNightRenderer = new DayNightRenderer();
         weatherRenderer = new WeatherRenderer();
 
+        itemIcons = new ItemIconRegistry();
+
         createClient();
 
         hud = new GameHUD(
             player.getStats(),
-            player.getInventory()
+            player.getInventory(),
+            itemIcons
         );
+
+        inventoryMenu = new InventoryMenu(
+            hud,
+            player.getInventory(),
+            inventoryController,
+            itemIcons
+        );
+
         craftingMenu = new CraftingMenu(
             hud.getStage(),
             player.getInventory(),
+            itemIcons,
             itemId -> {
-                if (isConnected && gameState == GameState.PLAYING && player.getStats().getHealth() > 0) {
+                if (isConnected
+                    && gameState == GameState.PLAYING
+                    && player.getStats().getHealth() > 0) {
+
                     client.sendTCP(new CraftRequest(itemId));
                 }
             }
@@ -185,6 +192,7 @@ public class Main extends ApplicationAdapter {
                     if (character == '/'
                         && gameState == GameState.PLAYING
                         && !craftingMenu.isOpen()
+                        && !inventoryMenu.isOpen()
                         && !chatUI.isTyping()) {
 
                         chatUI.open();
@@ -217,7 +225,11 @@ public class Main extends ApplicationAdapter {
         client.start();
         Network.register(client);
 
-        player = new Player(true);
+        player = new Player(true, itemIcons, placements);
+        inventoryController = new InventoryController(
+            player.getInventory(),
+            this::sendInventoryMove
+        );
 
         client.addListener(new Listener() {
             @Override
@@ -241,7 +253,9 @@ public class Main extends ApplicationAdapter {
                             }
                         } else {
                             Player remote = otherPlayers.computeIfAbsent(
-                                position.playerId, id -> new Player(false));
+                                position.playerId,
+                                id -> new Player(false, itemIcons, placements)
+                            );
                             if (position.correction) {
                                 remote.setRemoteState(position.x, position.y, position.direction, position.moving);
                             } else {
@@ -269,6 +283,11 @@ public class Main extends ApplicationAdapter {
                     GameEnd end = (GameEnd) object;
                     if (end.isVictory) {
                         Gdx.app.postRunnable(() -> {
+                            if (gameState == GameState.DEAD) {
+                                respawnScreen.hide();
+                            }
+
+                            inventoryMenu.hide();
                             gameState = GameState.VICTORY;
                         });
                     }
@@ -328,7 +347,7 @@ public class Main extends ApplicationAdapter {
                         );
                     });
                 } else if (object instanceof CampfireRemoved removed) {
-                    Gdx.app.postRunnable(() -> {
+                    postSessionUpdate(connection, () -> {
                         removeCampfireFromWorld(
                             removed.tileX,
                             removed.tileY
@@ -350,6 +369,7 @@ public class Main extends ApplicationAdapter {
                             Gdx.app.log("Combat", "Death detected. Current state: " + gameState);
                             player.setRemoteState(health.x, health.y, player.getDirection(), false);
                             gameState = GameState.DEAD;
+                            inventoryMenu.hide();
                             craftingMenu.hide();
                             chatUI.close();
                             respawnScreen.show();
@@ -379,50 +399,44 @@ public class Main extends ApplicationAdapter {
                                 + (attack.itemId.isEmpty() ? "unarmed" : attack.itemId));
                         } else {
                             attacker = otherPlayers.computeIfAbsent(
-                                attack.playerId, id -> new Player(false));
+                                attack.playerId,
+                                id -> new Player(false, itemIcons, placements)
+                            );
                         }
                         attacker.triggerAttack(attack.itemId);
                     });
                 } else if (object instanceof InventorySync sync) {
-
-                    if (sync.itemIds == null
-                        || sync.quantities == null
-                        || sync.itemIds.length != Inventory.SLOT_COUNT
-                        || sync.quantities.length != Inventory.SLOT_COUNT) {
-                        return;
-                    }
-
-                    ItemStack[] slots = new ItemStack[Inventory.SLOT_COUNT];
-
-                    try {
-                        for (int i = 0; i < Inventory.SLOT_COUNT; i++) {
-                            String itemId = sync.itemIds[i];
-                            int quantity = sync.quantities[i];
-
-                            if (itemId == null) {
-                                if (quantity != 0) {
-                                    return;
-                                }
-                            } else {
-                                slots[i] = new ItemStack(itemId, quantity);
-                            }
+                    postSessionUpdate(connection, () -> {
+                        if (inventoryController.apply(sync)) {
+                            craftingMenu.refresh();
+                            inventoryMenu.refresh();
                         }
-                    } catch (IllegalArgumentException e) {
-                        return;
-                    }
-
-                    Gdx.app.postRunnable(() -> {
-                        if (!connection.isConnected()) {
-                            return;
-                        }
-
-                        Inventory inventory = player.getInventory();
-
-                        for (int i = 0; i < Inventory.SLOT_COUNT; i++) {
-                            inventory.setSlot(i, slots[i]);
-                        }
-                        craftingMenu.refresh();
                     });
+                } else if (object instanceof PlacedObjectSync sync) {
+                    postSessionUpdate(
+                        connection,
+                        () -> placementSync.apply(sync)
+                    );
+
+                } else if (object instanceof PlacedObjectHit hit) {
+                    postSessionUpdate(connection, () -> {
+                        PlacedObject target = placements.get(hit.key());
+
+                        if (target != null && target.id() == hit.objectId()) {
+                            worldObjectRenderer.triggerStructureImpact(target);
+                        }
+                    });
+
+                } else if (object instanceof PlacedObjectRemoved removed) {
+                    postSessionUpdate(
+                        connection,
+                        () -> placementSync.apply(removed)
+                    );
+                } else if (object instanceof PlacementRejected rejected) {
+                    postSessionUpdate(connection, () -> Gdx.app.log(
+                        "Placement",
+                        "Rejected " + rejected.key() + " (" + rejected.reason() + ")"
+                    ));
                 } else if (object instanceof CraftResult result) {
                     if (result.success) {
                         System.out.println(
@@ -460,11 +474,11 @@ public class Main extends ApplicationAdapter {
                         showMenu(connectionError);
                     });
                 } else if (object instanceof WeatherSync sync) {
-                    Gdx.app.postRunnable(() -> {
+                    postSessionUpdate(connection, () -> {
                         currentWeather = sync.weatherType;
                     });
                 } else if (object instanceof CampfireUpdated updated) {
-                    Gdx.app.postRunnable(() -> {
+                    postSessionUpdate(connection, () -> {
                         long key = resourceKey(updated.tileX, updated.tileY);
                         if (updated.count == 0) {
                             extinguishedCampfires.add(key);
@@ -506,6 +520,30 @@ public class Main extends ApplicationAdapter {
         });
     }
 
+    private void postSessionUpdate(Connection connection, Runnable update) {
+        long generation = connectionGeneration;
+        int recipientId = connection.getID();
+
+        Gdx.app.postRunnable(() -> {
+            if (generation != connectionGeneration
+                || !isConnected
+                || !connection.isConnected()
+                || playerId != recipientId) {
+                return;
+            }
+
+            update.run();
+        });
+    }
+
+    private void sendInventoryMove(MoveItemRequest request) {
+        if (isConnected
+            && gameState == GameState.PLAYING
+            && player.getStats().getHealth() > 0) {
+
+            client.sendTCP(request);
+        }
+    }
     private void connectToServer() {
         if (gameState == GameState.CONNECTING || isConnected) {
             return;
@@ -516,6 +554,10 @@ public class Main extends ApplicationAdapter {
             menu.show("Please enter a valid player name.");
             return;
         }
+        connectionGeneration++;
+        placementSync.reset();
+        placementPreview.reset();
+
         destroyedResources.clear();
         depletedBerryBushes.clear();
         extinguishedCampfires.clear();
@@ -525,6 +567,7 @@ public class Main extends ApplicationAdapter {
             mobRenderer.clearTracked();
         }
         gameState = GameState.CONNECTING;
+        inventoryController.reset();
         connectionError = null;
         chunks = List.of();
 
@@ -569,6 +612,10 @@ public class Main extends ApplicationAdapter {
             welcomeTimeout.cancel();
         }
 
+        if (inventoryMenu != null) {
+            inventoryMenu.hide();
+        }
+
         if (craftingMenu != null) {
             craftingMenu.hide();
         }
@@ -577,7 +624,8 @@ public class Main extends ApplicationAdapter {
             chatUI.close();
             chatUI.clearHistory();
         }
-
+        placementSync.reset();
+        placementPreview.reset();
         mobs.clear();
         if (mobRenderer != null) {
             mobRenderer.clearTracked();
@@ -619,17 +667,86 @@ public class Main extends ApplicationAdapter {
             + welcome.generatorVersion + ", chunks " + chunks.size());
     }
 
-
-    private void handlePrimaryAction() {
-        if (gameState != GameState.PLAYING
-            || player.getStats().getHealth() == 0
-            || !isConnected
-            || craftingMenu.isOpen()
-            || !Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)
+    private boolean updateGameplayInput() {
+        if (!isConnected
+            || gameState != GameState.PLAYING
             || chatUI.isTyping()) {
-            return;
+
+            return false;
         }
 
+        if (inventoryMenu.isOpen()) {
+            if (Gdx.input.isKeyJustPressed(Input.Keys.E)
+                || Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+
+                inventoryMenu.hide();
+            }
+
+            return false;
+        }
+
+        if (!craftingMenu.isOpen()
+            && Gdx.input.isKeyJustPressed(Input.Keys.E)) {
+
+            inventoryMenu.show();
+            return false;
+        }
+
+        if (Gdx.input.isKeyJustPressed(Input.Keys.C)) {
+            craftingMenu.toggle();
+            return false;
+        }
+
+        return !craftingMenu.isOpen();
+    }
+
+    private Chunk loadedChunkAt(int tileX, int tileY) {
+        if (chunkManager == null) {
+            return null;
+        }
+
+        return chunkManager.getChunk(
+            Chunk.chunkCoordinate(tileX),
+            Chunk.chunkCoordinate(tileY)
+        );
+    }
+
+    private PlacementActors placementActors() {
+        Iterable<Bounds> others = () ->
+            otherPlayers.entrySet().stream()
+                .filter(entry ->
+                    movementRevisions.containsKey(entry.getKey())
+                )
+                .map(Map.Entry::getValue)
+                .filter(other -> other.getStats().getHealth() > 0)
+                .map(other ->
+                    PlacementActors.playerFeet(
+                        other.getX(),
+                        other.getY()
+                    )
+                )
+                .iterator();
+
+        Iterable<Bounds> livingMobs = () ->
+            mobs.values().stream()
+                .filter(mob -> mob.health > 0f)
+                .map(mob ->
+                    PlacementActors.mobBounds(
+                        mob.x,
+                        mob.y
+                    )
+                )
+                .iterator();
+
+        return new PlacementActors(
+            player.getX(),
+            player.getY(),
+            others,
+            livingMobs
+        );
+    }
+
+    private Vector3 worldCursor() {
         int screenX = Gdx.input.getX();
         int screenY = Gdx.input.getY();
 
@@ -639,18 +756,64 @@ public class Main extends ApplicationAdapter {
             || screenX >= viewport.getScreenX() + viewport.getScreenWidth()
             || bottomY < viewport.getScreenY()
             || bottomY >= viewport.getScreenY() + viewport.getScreenHeight()) {
+            return null;
+        }
+
+        hud.getStage().screenToStageCoordinates(
+            hudPoint.set(screenX, screenY)
+        );
+
+        if (hudPoint.y >= 0f && hudPoint.y < 85f) {
+            return null;
+        }
+
+        return viewport.unproject(
+            worldPoint.set(screenX, screenY, 0f)
+        );
+    }
+
+    private Preview updateWorldActions() {
+        if (player.getStats().getHealth() <= 0) {
+            return null;
+        }
+
+        Vector3 mouseWorld = worldCursor();
+        if (mouseWorld == null) {
+            return null;
+        }
+
+        Preview preview = placementPreview.update(
+            player.getInventory(),
+            mouseWorld.x,
+            mouseWorld.y,
+            Gdx.input.isKeyJustPressed(Input.Keys.R)
+        );
+
+        if (Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)) {
+            handleSecondaryAction(mouseWorld, preview);
+        } else if (preview == null) {
+            handlePrimaryAction(mouseWorld);
+        } else if (preview.canPlace()
+            && Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
+
+            client.sendTCP(new PlaceObjectRequest(
+                preview.selectedSlot(),
+                preview.type(),
+                preview.key()
+            ));
+        }
+
+        return preview;
+    }
+
+    private void handlePrimaryAction(Vector3 mouseWorld) {
+        if (!Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
             return;
         }
 
-        Vector2 hudPoint = new Vector2(screenX, screenY);
-        hud.getStage().screenToStageCoordinates(hudPoint);
-
-        if (hudPoint.y >= 0 && hudPoint.y < 85f) {
+        if (tryHitStructure(mouseWorld)) {
             return;
         }
-
-        Vector3 mouseWorld = new Vector3(screenX, screenY, 0);
-        viewport.unproject(mouseWorld);
 
         WorldResource resource =
             worldObjectRenderer.findResourceAt(
@@ -660,7 +823,11 @@ public class Main extends ApplicationAdapter {
             );
 
         if (resource == null) {
-            client.sendTCP(new AttackRequest(player.getInventory().getSelectedSlot(), mouseWorld.x, mouseWorld.y));
+            client.sendTCP(new AttackRequest(
+                player.getInventory().getSelectedSlot(),
+                mouseWorld.x,
+                mouseWorld.y
+            ));
             return;
         }
 
@@ -677,7 +844,11 @@ public class Main extends ApplicationAdapter {
         float dy = playerY - resourceY;
 
         if (dx * dx + dy * dy > punchRange * punchRange) {
-            client.sendTCP(new AttackRequest(player.getInventory().getSelectedSlot(), mouseWorld.x, mouseWorld.y));
+            client.sendTCP(new AttackRequest(
+                player.getInventory().getSelectedSlot(),
+                mouseWorld.x,
+                mouseWorld.y
+            ));
             return;
         }
 
@@ -708,19 +879,129 @@ public class Main extends ApplicationAdapter {
         }
     }
 
-    private void handleSecondaryAction() {
-        if (gameState != GameState.PLAYING
-            || player.getStats().getHealth() == 0
-            || !isConnected
-            || craftingMenu.isOpen()
-            || !Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)
-            || chatUI.isTyping()) {
+    private boolean tryHitStructure(Vector3 mouseWorld) {
+        PlacementActors actors = placementActors();
+
+        PlacementKey tile = PlacementKey.snap(
+            mouseWorld.x,
+            mouseWorld.y,
+            PlacementAnchor.TILE
+        );
+
+        PlacedObject target = worldObjectRenderer.findStructureAt(
+            placements,
+            mouseWorld.x,
+            mouseWorld.y,
+            object -> (object.type() != ItemType.CAMPFIRE
+                || object.key().equals(tile))
+                && actors.withinReach(
+                object.key().bounds(),
+                ResourceGatheringRules.PUNCH_RANGE
+            )
+        );
+
+        if (target == null) {
+            return false;
+        }
+
+        client.sendTCP(new HitObjectRequest(
+            target.id(),
+            target.key(),
+            player.getInventory().getSelectedSlot()
+        ));
+
+        return true;
+    }
+
+    private void handleSecondaryAction(
+        Vector3 mouseWorld,
+        Preview preview
+    ) {
+        PlacedObject target = worldObjectRenderer.findStructureAt(
+            placements,
+            mouseWorld.x,
+            mouseWorld.y,
+            object -> object.type() == ItemType.FENCE_GATE
+        );
+
+        if (target != null) {
+            client.sendTCP(new InteractObjectRequest(
+                target.id(),
+                target.key(),
+                target.state()
+            ));
+
             return;
         }
 
-        int selectedSlot = player.getInventory().getSelectedSlot();
+        if (preview != null) {
+            return;
+        }
 
-        client.sendTCP(new ConsumeItemRequest(selectedSlot));
+        int slot = player.getInventory().getSelectedSlot();
+
+        ItemStack held = player.getInventory().getSlot(slot);
+
+        if (held != null
+            && ItemType.LIGHTER.itemId().equals(held.itemId())) {
+
+            useLighter(mouseWorld, slot);
+            return;
+        }
+
+        client.sendTCP(new ConsumeItemRequest(slot));
+    }
+
+    private void useLighter(
+        Vector3 mouseWorld,
+        int slot
+    ) {
+        PlacementKey key = PlacementKey.snap(
+            mouseWorld.x,
+            mouseWorld.y,
+            PlacementAnchor.TILE
+        );
+
+        PlacedObject placed = placements.get(key);
+
+        if (placed != null) {
+            if (placed.type() == ItemType.CAMPFIRE
+                && placed.state() == PlacedObject.State.EXTINGUISHED) {
+
+                client.sendTCP(new LightCampfireRequest(
+                    placed.id(),
+                    key,
+                    slot
+                ));
+            }
+
+            return;
+        }
+
+        Chunk chunk = loadedChunkAt(
+            key.tileX(),
+            key.tileY()
+        );
+
+        if (chunk == null) {
+            return;
+        }
+
+        WorldResource fire = chunk.getResource(
+            Chunk.localCoordinate(key.tileX()),
+            Chunk.localCoordinate(key.tileY())
+        );
+
+        if (fire != null
+            && fire.type() == ResourceType.CAMPFIRE
+            && fire.count() == 0) {
+
+            client.sendTCP(new LightCampfireRequest(
+                LightCampfireRequest.GENERATED,
+                key,
+                slot
+            ));
+        }
     }
 
     @Override
@@ -736,19 +1017,12 @@ public class Main extends ApplicationAdapter {
             return;
         }
 
-        if (gameState == GameState.PLAYING
-            && !chatUI.isTyping()
-            && Gdx.input.isKeyJustPressed(Input.Keys.C)) {
-
-            craftingMenu.toggle();
-        }
-
         if (gameState == GameState.DEAD) {
             respawnScreen.render(Gdx.graphics.getDeltaTime());
             return;
         }
-        boolean allowGameplayInput =
-            !chatUI.isTyping() && !craftingMenu.isOpen();
+        boolean allowGameplayInput = updateGameplayInput();
+        hud.updateHotbarInput(allowGameplayInput);
         player.update(chunks, allowGameplayInput);
         updateLoadedChunks();
 
@@ -802,8 +1076,9 @@ public class Main extends ApplicationAdapter {
         camera.position.y = Math.round(camera.position.y) + shakeY;
 
         camera.update();
-        handlePrimaryAction();
-        handleSecondaryAction();
+        Preview preview = allowGameplayInput
+            ? updateWorldActions()
+            : null;
 
         // Making the entire screen black for black screen borders
         Gdx.gl.glClearColor(0, 0, 0, 1);
@@ -825,18 +1100,30 @@ public class Main extends ApplicationAdapter {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         tileRenderer.render(batch, chunks, camera);
-        worldObjectRenderer.render(batch, chunks, camera, player, otherPlayers.values(), mobs.values(), mobRenderer);
+        worldObjectRenderer.render(
+            batch,
+            chunks,
+            placements,
+            camera,
+            player,
+            otherPlayers.values(),
+            mobs.values(),
+            mobRenderer
+        );
         worldObjectRenderer.renderImpacts(batch, Gdx.graphics.getDeltaTime());
+        worldObjectRenderer.renderPlacementPreview(
+            batch,
+            preview,
+            currentWeather,
+            placements
+        );
         batch.end();
 
         // Weather
         weatherRenderer.update(currentWeather, Gdx.graphics.getDeltaTime());
         weatherRenderer.render(camera, batch, isNight);
 
-        hud.render(
-            Gdx.graphics.getDeltaTime(),
-            allowGameplayInput
-        );
+        hud.draw(Gdx.graphics.getDeltaTime());
 
         dayNightRenderer.render(camera, batch, currentDay, isNight);
     }
@@ -981,9 +1268,11 @@ public class Main extends ApplicationAdapter {
         if (worldObjectRenderer != null) worldObjectRenderer.dispose();
         if (mobRenderer != null) mobRenderer.dispose();
         if (dayNightRenderer != null) dayNightRenderer.dispose();
+        if (inventoryMenu != null) inventoryMenu.dispose();
         if (craftingMenu != null) craftingMenu.dispose();
         if (chatUI != null) chatUI.dispose();
         if (hud != null) hud.dispose();
+        if (itemIcons != null) itemIcons.dispose();
         if (respawnScreen != null) respawnScreen.dispose();
         if (weatherRenderer != null) weatherRenderer.dispose();
     }

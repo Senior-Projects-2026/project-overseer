@@ -3,18 +3,30 @@ package com.projectoverseer.gameplay;
 import java.util.Objects;
 
 import com.projectoverseer.shared.crafting.CraftingRecipe;
+import com.projectoverseer.shared.crafting.Ingredient;
 
 public final class Inventory {
 
-    public static final int SLOT_COUNT = 9; // FIXME hardcoded values... naughty naughty
+    public static final int HOTBAR_SIZE = 9; // FIXME hardcoded values... naughty naughty
+    public static final int BACKPACK_SIZE = 20;
+    public static final int SLOT_COUNT = HOTBAR_SIZE + BACKPACK_SIZE;
 
     private final ItemStack[] slots = new ItemStack[SLOT_COUNT];
 
     private int selectedSlot = 0;
     private int revision = 0;
 
+    public static boolean isHotbarSlot(int index) {
+        return index >= 0 && index < HOTBAR_SIZE;
+    }
+
     public void selectSlot(int index) {
-        checkIndex(index);
+        if (!isHotbarSlot(index)) {
+            throw new IndexOutOfBoundsException(
+                "Invalid hotbar slot: " + index
+            );
+        }
+
         selectedSlot = index;
     }
 
@@ -42,6 +54,68 @@ public final class Inventory {
 
     public void clearSlot(int index) {
         setSlot(index, null);
+    }
+
+    public boolean tryMoveItem(int fromSlot, int toSlot) {
+        if (!isValidSlot(fromSlot) || !isValidSlot(toSlot) || fromSlot == toSlot) {
+            return false;
+        }
+
+        ItemStack source = slots[fromSlot];
+
+        if (source == null) {
+            return false;
+        }
+
+        ItemStack target = slots[toSlot];
+
+        if (target == null || !source.itemId().equals(target.itemId())) {
+            setSlot(fromSlot, target);
+            setSlot(toSlot, source);
+            return true;
+        }
+
+        String itemId = source.itemId();
+        int space = ItemStack.maxStackSize(itemId) - target.quantity();
+
+        if (space == 0) {
+            return false;
+        }
+
+        int moved = Math.min(source.quantity(), space);
+        int remaining = source.quantity() - moved;
+
+        ItemStack remainder = remaining == 0
+            ? null
+            : new ItemStack(itemId, remaining);
+
+        ItemStack merged = new ItemStack(
+            itemId,
+            target.quantity() + moved
+        );
+
+        setSlot(fromSlot, remainder);
+        setSlot(toSlot, merged);
+
+        return true;
+    }
+
+    public boolean tryConsumeHotbarItem(int index, String expectedItemId) {
+        if (!isHotbarSlot(index)) {
+            return false;
+        }
+
+        ItemStack stack = slots[index];
+
+        if (stack == null || !stack.itemId().equals(expectedItemId)) {
+            return false;
+        }
+
+        setSlot(index, stack.quantity() == 1
+            ? null
+            : new ItemStack(stack.itemId(), stack.quantity() - 1));
+
+        return true;
     }
 
 
@@ -119,8 +193,12 @@ public final class Inventory {
         return revision;
     }
 
+    public static boolean isValidSlot(int index) {
+        return index >= 0 && index < SLOT_COUNT;
+    }
+
     private static void checkIndex(int index) {
-        if (index < 0 || index >= SLOT_COUNT) {
+        if (!isValidSlot(index)) {
             throw new IndexOutOfBoundsException(
                 "Invalid inventory slot: " + index
             );
@@ -160,41 +238,87 @@ public final class Inventory {
         return total;
     }
 
-    public boolean tryCraft(CraftingRecipe recipe) {
+    public boolean canCraft(CraftingRecipe recipe) {
+        return simulateCraft(recipe) != null;
+    }
 
-        Objects.requireNonNull(recipe, "recipe");
-        if (!recipe.canCraft(
-            countItem("wood"),
-            countItem("stone")
-        )) {
+    public boolean tryCraft(CraftingRecipe recipe) {
+        Inventory candidate = simulateCraft(recipe);
+
+        if (candidate == null) {
             return false;
         }
 
+        for (int i = 0; i < slots.length; i++) {
+            setSlot(i, candidate.slots[i]);
+        }
+
+        return true;
+    }
+
+    private Inventory simulateCraft(CraftingRecipe recipe) {
+        Objects.requireNonNull(recipe, "recipe");
+
         Inventory candidate = new Inventory();
+        System.arraycopy(slots, 0, candidate.slots, 0, slots.length);
 
-        for (int i = 0; i < SLOT_COUNT; i++) {
-            candidate.setSlot(i, slots[i]);
-        }
-
-        if (recipe.getWoodCost() > 0) {
-            candidate.removeItem("wood", recipe.getWoodCost());
-        }
-
-        if (recipe.getStoneCost() > 0) {
-            candidate.removeItem("stone", recipe.getStoneCost());
+        for (Ingredient ingredient : recipe.ingredients()) {
+            if (!candidate.consumeIngredient(ingredient, recipe)) {
+                return null;
+            }
         }
 
         int remaining = candidate.addItem(
             recipe.getItemId(),
-            1
+            recipe.resultQuantity()
         );
-        if (remaining != 0) {
-            return false;
+
+        return remaining == 0 ? candidate : null;
+    }
+
+    private boolean consumeIngredient(
+        Ingredient ingredient,
+        CraftingRecipe recipe
+    ) {
+        String itemId = ingredient.type().itemId();
+        int remaining = ingredient.quantity();
+
+        while (remaining > 0 && !hasRoomFor(recipe.getItemId(), recipe.resultQuantity())) {
+            int index = findSmallestStack(itemId);
+
+            if (index < 0) {
+                return false;
+            }
+
+            int quantity = slots[index].quantity();
+
+            if (quantity > remaining) {
+                break;
+            }
+
+            clearSlot(index);
+            remaining -= quantity;
         }
-        for (int i = 0; i < SLOT_COUNT; i++) {
-            setSlot(i, candidate.getSlot(i));
+
+        return remaining == 0 || removeItem(itemId, remaining) == remaining;
+    }
+
+    private int findSmallestStack(String itemId) {
+        int smallest = -1;
+
+        for (int i = 0; i < slots.length; i++) {
+            ItemStack stack = slots[i];
+
+            if (stack == null || !stack.itemId().equals(itemId)) {
+                continue;
+            }
+
+            if (smallest < 0 || stack.quantity() < slots[smallest].quantity()) {
+                smallest = i;
+            }
         }
-        return true;
+
+        return smallest;
     }
 
     public boolean hasRoomFor(String itemId) {

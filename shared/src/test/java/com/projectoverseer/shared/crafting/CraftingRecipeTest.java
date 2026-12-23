@@ -1,65 +1,75 @@
 package com.projectoverseer.shared.crafting;
 
+import com.projectoverseer.shared.items.ItemType;
+import org.junit.Test;
+
+import java.util.List;
+
+import static com.projectoverseer.shared.items.ItemType.STONE;
+import static com.projectoverseer.shared.items.ItemType.WOOD;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import org.junit.Test;
+import static org.junit.Assert.assertThrows;
 
 public class CraftingRecipeTest {
 
     @Test
-    public void exactlySixRecipesExist() {
-        assertEquals(6, CraftingRecipe.values().length);
-    }
+    public void existingRecipesKeepTheirCostsAndResults() {
+        assertRecipe(
+            CraftingRecipe.AXE,
+            "axe",
+            1,
+            new Ingredient(WOOD, 2),
+            new Ingredient(STONE, 3)
+        );
 
-    @Test
-    public void axeRecipeHasExpectedCosts() {
-        assertEquals("axe", CraftingRecipe.AXE.getItemId());
-        assertEquals(2, CraftingRecipe.AXE.getWoodCost());
-        assertEquals(3, CraftingRecipe.AXE.getStoneCost());
-    }
+        assertRecipe(
+            CraftingRecipe.PICKAXE,
+            "pickaxe",
+            1,
+            new Ingredient(WOOD, 2),
+            new Ingredient(STONE, 3)
+        );
 
-    @Test
-    public void pickaxeRecipeHasExpectedCosts() {
-        assertEquals("pickaxe", CraftingRecipe.PICKAXE.getItemId());
-        assertEquals(2, CraftingRecipe.PICKAXE.getWoodCost());
-        assertEquals(3, CraftingRecipe.PICKAXE.getStoneCost());
-    }
+        assertRecipe(
+            CraftingRecipe.SWORD,
+            "sword",
+            1,
+            new Ingredient(WOOD, 1),
+            new Ingredient(STONE, 2)
+        );
 
-    @Test
-    public void swordRecipeHasExpectedCosts() {
-        assertEquals("sword", CraftingRecipe.SWORD.getItemId());
-        assertEquals(1, CraftingRecipe.SWORD.getWoodCost());
-        assertEquals(2, CraftingRecipe.SWORD.getStoneCost());
-    }
+        assertRecipe(
+            CraftingRecipe.CAMPFIRE,
+            "campfire",
+            1,
+            new Ingredient(WOOD, 5),
+            new Ingredient(STONE, 3)
+        );
 
-    @Test
-    public void campfireRecipeHasExpectedCosts() {
-        assertEquals("campfire", CraftingRecipe.CAMPFIRE.getItemId());
-        assertEquals(5, CraftingRecipe.CAMPFIRE.getWoodCost());
-        assertEquals(3, CraftingRecipe.CAMPFIRE.getStoneCost());
-    }
+        assertRecipe(
+            CraftingRecipe.WOODEN_FENCE,
+            "wooden_fence",
+            1,
+            new Ingredient(WOOD, 6)
+        );
 
-    @Test
-    public void woodenFenceRecipeHasExpectedCosts() {
-        assertEquals("wooden_fence", CraftingRecipe.WOODEN_FENCE.getItemId());
-        assertEquals(6, CraftingRecipe.WOODEN_FENCE.getWoodCost());
-        assertEquals(0, CraftingRecipe.WOODEN_FENCE.getStoneCost());
-    }
-
-    @Test
-    public void stoneWallRecipeHasExpectedCosts() {
-        assertEquals("stone_wall", CraftingRecipe.STONE_WALL.getItemId());
-        assertEquals(0, CraftingRecipe.STONE_WALL.getWoodCost());
-        assertEquals(6, CraftingRecipe.STONE_WALL.getStoneCost());
+        assertRecipe(
+            CraftingRecipe.STONE_WALL,
+            "stone_wall",
+            1,
+            new Ingredient(STONE, 6)
+        );
     }
 
     @Test
     public void everyRecipeCanBeLookedUpByItemId() {
         for (CraftingRecipe recipe : CraftingRecipe.values()) {
-            assertSame(recipe, CraftingRecipe.fromId(recipe.getItemId()));
+            assertSame(
+                recipe,
+                CraftingRecipe.fromId(recipe.getItemId())
+            );
         }
     }
 
@@ -73,45 +83,80 @@ public class CraftingRecipeTest {
     }
 
     @Test
-    public void exactMaterialRequirementsAllowCrafting() {
+    public void ingredientsCannotBeModified() {
         for (CraftingRecipe recipe : CraftingRecipe.values()) {
-            assertTrue(recipe.canCraft(
-                recipe.getWoodCost(), recipe.getStoneCost()
-            ));
+            assertThrows(
+                UnsupportedOperationException.class,
+                () -> recipe.ingredients().clear()
+            );
         }
     }
 
     @Test
-    public void extraMaterialsAllowCrafting() {
-        for (CraftingRecipe recipe : CraftingRecipe.values()) {
-            assertTrue(recipe.canCraft(
-                recipe.getWoodCost() + 50, recipe.getStoneCost() + 50
-            ));
-        }
+    public void invalidIngredientsAreRejected() {
+        assertThrows(
+            NullPointerException.class,
+            () -> new Ingredient(null, 1)
+        );
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> new Ingredient(WOOD, 0)
+        );
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> new Ingredient(STONE, -1)
+        );
     }
 
-    @Test
-    public void missingWoodPreventsCrafting() {
-        for (CraftingRecipe recipe : CraftingRecipe.values()) {
-            assertFalse(recipe.canCraft(
-                recipe.getWoodCost() - 1, recipe.getStoneCost()
-            ));
-        }
-    }
+    private static void assertRecipe(
+        CraftingRecipe recipe,
+        String itemId,
+        int quantity,
+        Ingredient... ingredients
+    ) {
+        assertEquals(itemId, recipe.getItemId());
+        assertSame(ItemType.fromId(itemId), recipe.result());
+        assertEquals(quantity, recipe.resultQuantity());
 
-    @Test
-    public void missingStonePreventsCrafting() {
-        for (CraftingRecipe recipe : CraftingRecipe.values()) {
-            assertFalse(recipe.canCraft(
-                recipe.getWoodCost(), recipe.getStoneCost() - 1
-            ));
-        }
+        assertEquals(
+            recipe.name(),
+            List.of(ingredients),
+            recipe.ingredients()
+        );
     }
-
     @Test
-    public void noMaterialsPreventCrafting() {
-        for (CraftingRecipe recipe : CraftingRecipe.values()) {
-            assertFalse(recipe.canCraft(0, 0));
-        }
+    public void placementAndLightingRecipesHaveTheExpectedCosts() {
+        assertRecipe(
+            CraftingRecipe.FENCE_GATE,
+            "fence_gate",
+            1,
+            new Ingredient(WOOD, 4)
+        );
+
+        assertRecipe(
+            CraftingRecipe.LIGHTER,
+            "lighter",
+            1,
+            new Ingredient(STONE, 3)
+        );
+
+        assertRecipe(
+            CraftingRecipe.FURNACE,
+            "furnace",
+            1,
+            new Ingredient(STONE, 8)
+        );
+
+        assertRecipe(
+            CraftingRecipe.TORCH,
+            "torch",
+            1,
+            new Ingredient(WOOD, 1),
+            new Ingredient(ItemType.COAL, 1)
+        );
+
+        assertNull(CraftingRecipe.fromId("coal"));
     }
 }

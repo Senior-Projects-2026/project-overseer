@@ -26,10 +26,14 @@ public final class ResourceGatheringRules {
         };
     }
 
-    public static int hitDamage(ResourceType type, Inventory inventory, int selectedSlot) {
+    public static int hitDamage(
+        ResourceType type,
+        Inventory inventory,
+        int selectedSlot
+    ) {
         Objects.requireNonNull(type, "type");
 
-        if (inventory == null || selectedSlot < 0 || selectedSlot >= Inventory.SLOT_COUNT) {
+        if (inventory == null || !Inventory.isHotbarSlot(selectedSlot)) {
             return 0;
         }
 

@@ -4,6 +4,10 @@ import com.badlogic.gdx.ai.fsm.DefaultStateMachine;
 import com.badlogic.gdx.ai.fsm.StateMachine;
 import com.badlogic.gdx.math.Vector2;
 import com.projectoverseer.server.combat.CombatTarget;
+import com.projectoverseer.shared.placement.PlacementActors;
+import com.projectoverseer.shared.placement.PlacementKey.Bounds;
+
+import java.util.function.Predicate;
 
 public class AiEntity implements Targetable, CombatTarget {
     private static final float COMBAT_SIZE = 24.0f;
@@ -16,6 +20,7 @@ public class AiEntity implements Targetable, CombatTarget {
     private final Vector2 spawnPosition = new Vector2();
     private final Vector2 targetPosition = new Vector2();
     private final Vector2 tmpDirection = new Vector2();
+    private Predicate<Bounds> canOccupy = area -> true;
 
     private final StateMachine<AiEntity, EntityState> stateMachine;
 
@@ -86,7 +91,7 @@ public class AiEntity implements Targetable, CombatTarget {
         if (dist > 0.001f) {
             tmpDirection.nor();
             float step = Math.min(dist, speed * deltaTime);
-            position.mulAdd(tmpDirection, step);
+            moveInDirection(step);
         }
     }
 
@@ -97,9 +102,36 @@ public class AiEntity implements Targetable, CombatTarget {
         } else {
             tmpDirection.nor();
         }
-        position.mulAdd(tmpDirection, speed * deltaTime);
+        moveInDirection(speed * deltaTime);
     }
 
+    void setCollisionCheck(Predicate<Bounds> canOccupy) {
+        this.canOccupy = java.util.Objects.requireNonNull(canOccupy);
+    }
+
+    private void moveInDirection(float distance) {
+        if (distance <= 0f || !Float.isFinite(distance)) {
+            return;
+        }
+
+        int steps = (int) Math.ceil(distance);
+
+        float startX = position.x;
+        float startY = position.y;
+
+        for (int i = 1; i <= steps; i++) {
+            float travel = distance * ((float) i / steps);
+
+            float x = startX + tmpDirection.x * travel;
+            float y = startY + tmpDirection.y * travel;
+
+            if (!canOccupy.test(PlacementActors.mobBounds(x, y))) {
+                break;
+            }
+
+            position.set(x, y);
+        }
+    }
 
     // GENERIC HELPER & STATE QUERIES
 
@@ -109,6 +141,29 @@ public class AiEntity implements Targetable, CombatTarget {
 
     public boolean isTargetInRange(float range) {
         return hasValidTarget() && position.dst2(targetEntity.getPosition()) <= (range * range);
+    }
+
+    public boolean canAttackTarget(float range) {
+        if (!isTargetInRange(range)) {
+            return false;
+        }
+
+        Vector2 target = targetEntity.getGroundPosition();
+
+        int steps = (int) Math.ceil(position.dst(target));
+
+        for (int i = 1; i <= steps; i++) {
+            double t = (double) i / steps;
+
+            double x = position.x + (target.x - position.x) * t;
+            double y = position.y + (target.y - position.y) * t;
+
+            if (!canOccupy.test(new Bounds(x - 0.5, y - 0.5, 1, 1))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public boolean hasValidTarget() {
