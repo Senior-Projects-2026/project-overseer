@@ -3,11 +3,19 @@ package com.projectoverseer.shared.placement;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Collection;
+import java.util.Collections;
 
 public final class PlacementMap {
 
     private final Map<PlacementKey, PlacedObject> objects =
         new HashMap<>();
+    private final Collection<PlacedObject> values =
+        Collections.unmodifiableCollection(objects.values());
+
+    public Collection<PlacedObject> values() {
+        return values;
+    }
 
     public PlacedObject get(PlacementKey key) {
         return objects.get(key);

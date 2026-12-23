@@ -21,6 +21,7 @@ import com.projectoverseer.shared.world.WorldResource;
 import com.badlogic.gdx.Gdx;
 import com.projectoverseer.ItemIconRegistry;
 import com.projectoverseer.shared.items.ItemType;
+import com.projectoverseer.shared.placement.PlacedObject;
 
 
 /** Draws resources, players, and mobs in a common back-to-front ground-Y order. */
@@ -208,20 +209,19 @@ public final class WorldObjectRenderer implements Disposable {
         return animation;
     }
 
-    /** Caller owns the begun batch, configured with the world camera projection. */
-    public void render(SpriteBatch batch, Iterable<Chunk> chunks, OrthographicCamera camera,
-                       Player localPlayer, Iterable<Player> otherPlayers,
-                       Iterable<MobSnapshot> mobs, MobRenderer mobRenderer) {
-        entries.clear();
-        VisibleTileBounds view = VisibleTileBounds.fromView(camera.position.x, camera.position.y,
-            camera.viewportWidth, camera.viewportHeight, camera.zoom);
-
-        animationTime += com.badlogic.gdx.Gdx.graphics.getDeltaTime();
-
+    private void addResources(
+        Iterable<Chunk> chunks,
+        VisibleTileBounds view
+    ) {
         for (Chunk chunk : chunks) {
             for (WorldResource resource : chunk.getResources()) {
-                ResourceAppearance.Placement placement = ResourceAppearance.placement(resource);
-                if (!placement.intersects(view)) continue;
+                ResourceAppearance.Placement p =
+                    ResourceAppearance.placement(resource);
+
+                if (!p.intersects(view)) {
+                    continue;
+                }
+
                 TextureRegion region = switch (resource.type()) {
                     case TREE -> tree;
 
@@ -231,37 +231,122 @@ public final class WorldObjectRenderer implements Disposable {
                     )];
 
                     case BERRY_BUSH ->
-                        resource.count() > 0 ? berryBush : depletedBush;
+                        resource.count() > 0
+                            ? berryBush
+                            : depletedBush;
 
-                    case CAMPFIRE -> placementTextures.campfireFrame(
-                        resource.count() > 0,
-                        animationTime
-                    );
+                    case CAMPFIRE ->
+                        placementTextures.campfireFrame(
+                            resource.count() > 0,
+                            animationTime
+                        );
                 };
 
-                float drawX = placement.x() + getResourceShakeX(resource.tileX(), resource.tileY());
+                float shake = getResourceShakeX(
+                    resource.tileX(),
+                    resource.tileY()
+                );
+
+                addSprite(p, region, shake);
+            }
+        }
+    }
+
+    private void addStructures(
+        Iterable<PlacedObject> structures,
+        VisibleTileBounds view
+    ) {
+        for (PlacedObject object : structures) {
+            ResourceAppearance.Placement p =
+                ResourceAppearance.placement(
+                    object.type(),
+                    object.key()
+                );
+
+            if (!p.intersects(view)) {
+                continue;
+            }
+
+            addSprite(
+                p,
+                placementTextures.region(object, animationTime),
+                0f
+            );
+        }
+    }
+
+    private void addSprite(
+        ResourceAppearance.Placement p,
+        TextureRegion region,
+        float offsetX
+    ) {
+        entries.add(new DrawEntry(
+            p.groundY(),
+            p.x() + offsetX,
+            region,
+            p,
+            null,
+            null
+        ));
+    }
+
+    /** Caller owns the begun batch, configured with the world camera projection. */
+    public void render(
+        SpriteBatch batch,
+        Iterable<Chunk> chunks,
+        Iterable<PlacedObject> structures,
+        OrthographicCamera camera,
+        Player localPlayer,
+        Iterable<Player> otherPlayers,
+        Iterable<MobSnapshot> mobs,
+        MobRenderer mobRenderer
+    ) {
+        entries.clear();
+
+        VisibleTileBounds view = VisibleTileBounds.fromView(
+            camera.position.x,
+            camera.position.y,
+            camera.viewportWidth,
+            camera.viewportHeight,
+            camera.zoom
+        );
+
+        animationTime += Gdx.graphics.getDeltaTime();
+
+        addResources(chunks, view);
+        addStructures(structures, view);
+
+        addPlayer(localPlayer);
+
+        for (Player player : otherPlayers) {
+            addPlayer(player);
+        }
+
+        if (mobs != null && mobRenderer != null) {
+            for (MobSnapshot mob : mobs) {
+                if (mob == null) {
+                    continue;
+                }
+
+                float feetY = mob.y - MobRenderer.SIZE / 2f;
 
                 entries.add(new DrawEntry(
-                    placement.groundY(),
-                    drawX,
-                    region,
-                    placement,
+                    feetY,
+                    mob.x - MobRenderer.SIZE / 2f,
                     null,
-                    null
+                    null,
+                    null,
+                    mob
                 ));
             }
         }
-        addPlayer(localPlayer);
-        for (Player player : otherPlayers) addPlayer(player);
-        if (mobs != null && mobRenderer != null) {
-            for (MobSnapshot mob : mobs) {
-                if (mob == null) continue;
-                float feetY = mob.y - MobRenderer.SIZE / 2f;
-                entries.add(new DrawEntry(feetY, mob.x - MobRenderer.SIZE / 2f, null, null, null, mob));
-            }
-        }
-        entries.sort(Comparator.comparingDouble(DrawEntry::groundY).reversed()
-            .thenComparingDouble(DrawEntry::x));
+
+        entries.sort(
+            Comparator.comparingDouble(DrawEntry::groundY)
+                .reversed()
+                .thenComparingDouble(DrawEntry::x)
+        );
+
         for (DrawEntry entry : entries) {
             if (entry.player() != null) {
                 entry.player().render(batch);

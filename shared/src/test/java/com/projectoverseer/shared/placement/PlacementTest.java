@@ -227,4 +227,30 @@ public class PlacementTest {
             () -> new PlacedObject(1, TORCH, tile, State.OPEN)
         );
     }
+    @Test
+    public void valuesAreReadOnlyAndReflectLiveChanges() {
+        PlacementMap map = new PlacementMap();
+
+        var values = map.values();
+        var key = new PlacementKey(0, 0, EDGE_Y);
+        var gate = PlacedObject.create(1, FENCE_GATE, key);
+
+        assertTrue(map.tryAdd(gate));
+        assertTrue(values.contains(gate));
+
+        assertThrows(
+            UnsupportedOperationException.class,
+            values::clear
+        );
+
+        assertTrue(map.trySetState(gate, State.OPEN));
+
+        assertEquals(
+            State.OPEN,
+            values.iterator().next().state()
+        );
+
+        assertTrue(map.remove(map.get(key)));
+        assertTrue(values.isEmpty());
+    }
 }

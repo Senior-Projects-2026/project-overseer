@@ -858,7 +858,7 @@ public class Main extends ApplicationAdapter {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         tileRenderer.render(batch, chunks, camera);
-        worldObjectRenderer.render(batch, chunks, camera, player, otherPlayers.values(), mobs.values(), mobRenderer);
+        worldObjectRenderer.render(batch, chunks, placements.values(), camera, player, otherPlayers.values(), mobs.values(), mobRenderer);
         worldObjectRenderer.renderImpacts(batch, Gdx.graphics.getDeltaTime());
         batch.end();
 

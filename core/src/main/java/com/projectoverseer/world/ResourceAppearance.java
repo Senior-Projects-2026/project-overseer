@@ -1,6 +1,7 @@
 package com.projectoverseer.world;
 
-import com.projectoverseer.shared.world.ResourceType;
+import com.projectoverseer.shared.items.ItemType;
+import com.projectoverseer.shared.placement.PlacementKey;
 import com.projectoverseer.shared.world.WorldResource;
 
 /** Client-only sprite sizes and anchors; resource occupancy remains one tile. */
@@ -18,47 +19,96 @@ final class ResourceAppearance {
     }
 
     static Placement placement(WorldResource resource) {
-        float width;
-        float height;
+        int x = resource.tileX();
+        int y = resource.tileY();
 
-        if (resource.type() == ResourceType.TREE) {
-            width = 64f;
-            height = 80f;
-        } else if (resource.type() == ResourceType.ROCK) {
-            int variant = rockVariant(resource.tileX(), resource.tileY());
-            width = 32f;
-            height = switch (variant) {
-                case 0 -> 26f;
-                case 1 -> 16f;
-                default -> 21f;
-            };
-        } else if (resource.type() == ResourceType.CAMPFIRE) {
-            width = 32f;
-            height = 128f;
-        } else {
-            width = 32f;
-            height = 32f;
-        }        
+        return switch (resource.type()) {
+            case TREE -> onTile(x, y, 64f, 80f, 4f);
 
-        float centerX = ((float) resource.tileX() + 0.5f) * TileRenderer.TILE_SIZE;
-        float groundY = ((float) resource.tileY() + 0.5f) * TileRenderer.TILE_SIZE;
+            case BERRY_BUSH -> onTile(x, y, 32f, 32f, 4f);
 
-        float y = groundY - 4f;
+            case CAMPFIRE -> campfire(x, y);
 
-        if (resource.type() == ResourceType.CAMPFIRE) {
-            y = groundY - 48f;
+            case ROCK -> {
+                float height = switch (rockVariant(x, y)) {
+                    case 0 -> 26f;
+                    case 1 -> 16f;
+                    default -> 21f;
+                };
+
+                yield onTile(x, y, 32f, height, 4f);
+            }
+        };
+    }
+
+    static Placement placement(ItemType type, PlacementKey key) {
+        if (!key.anchor().accepts(type)) {
+            throw new IllegalArgumentException(
+                "Invalid placement: " + type + " at " + key
+            );
         }
+
+        int x = key.tileX();
+        int y = key.tileY();
+
+        return switch (type) {
+            case WOODEN_FENCE, FENCE_GATE -> onEdge(key, 18f);
+            case STONE_WALL -> onEdge(key, 26f);
+            case FURNACE -> onTile(x, y, 32f, 32f, 16f);
+            case TORCH -> onTile(x, y, 12f, 28f, 4f);
+            case CAMPFIRE -> campfire(x, y);
+
+            default -> throw new IllegalArgumentException(
+                "Unsupported structure: " + type
+            );
+        };
+    }
+
+    private static Placement onEdge(
+        PlacementKey key,
+        float rise
+    ) {
+        PlacementKey.Bounds bounds = key.bounds();
+
+        return new Placement(
+            (float) bounds.x(),
+            (float) bounds.y(),
+            (float) bounds.width(),
+            (float) bounds.height() + rise,
+            (float) (bounds.y() + bounds.height() / 2)
+        );
+    }
+
+    private static Placement campfire(int x, int y) {
+        return onTile(x, y, 32f, 128f, 48f);
+    }
+
+    private static Placement onTile(
+        int x,
+        int y,
+        float width,
+        float height,
+        float offsetY
+    ) {
+        float centerX = (x + 0.5f) * TileRenderer.TILE_SIZE;
+        float groundY = (y + 0.5f) * TileRenderer.TILE_SIZE;
 
         return new Placement(
             centerX - width / 2f,
-            y,
+            groundY - offsetY,
             width,
             height,
             groundY
         );
     }
 
-    record Placement(float x, float y, float width, float height, float groundY) {
+    record Placement(
+        float x,
+        float y,
+        float width,
+        float height,
+        float groundY
+    ) {
         boolean intersects(VisibleTileBounds view) {
             return x < view.right() && x + width > view.left()
                 && y < view.top() && y + height > view.bottom();
