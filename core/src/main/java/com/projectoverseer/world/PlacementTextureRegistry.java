@@ -12,6 +12,8 @@ import java.util.function.BiFunction;
 import static com.projectoverseer.shared.items.ItemType.*;
 import static com.projectoverseer.shared.placement.PlacedObject.State.LIT;
 import static com.projectoverseer.shared.placement.PlacedObject.State.OPEN;
+import com.projectoverseer.gameplay.PlacementPreviewController.Preview;
+import com.projectoverseer.shared.world.WeatherType;
 
 final class PlacementTextureRegistry {
 
@@ -65,28 +67,57 @@ final class PlacementTextureRegistry {
         this.extinguished = extinguished;
     }
 
-    TextureRegion region(PlacedObject object, float animationTime) {
-        PlacementAnchor anchor = object.key().anchor();
+    TextureRegion region(
+        PlacedObject object,
+        float animationTime
+    ) {
+        return region(
+            object.type(),
+            object.key().anchor(),
+            object.state(),
+            animationTime
+        );
+    }
 
-        return switch (object.type()) {
+    TextureRegion previewRegion(
+        Preview preview,
+        WeatherType weather,
+        float animationTime
+    ) {
+        return region(
+            preview.type(),
+            preview.key().anchor(),
+            PlacedObject.initialState(preview.type(), weather),
+            animationTime
+        );
+    }
+
+    private TextureRegion region(
+        ItemType type,
+        PlacementAnchor anchor,
+        PlacedObject.State state,
+        float animationTime
+    ) {
+        return switch (type) {
             case WOODEN_FENCE -> fence.at(anchor);
 
             case STONE_WALL -> wall.at(anchor);
 
             case FENCE_GATE ->
-                (object.state() == OPEN ? openGate : closedGate).at(anchor);
+                (state == OPEN ? openGate : closedGate).at(anchor);
 
-            case FURNACE -> object.state() == LIT
+            case FURNACE -> state == LIT
                 ? litFurnace.getKeyFrame(animationTime, true)
                 : unlitFurnace;
 
-            case TORCH -> torch.getKeyFrame(animationTime, true);
+            case TORCH ->
+                torch.getKeyFrame(animationTime, true);
 
             case CAMPFIRE ->
-                campfireFrame(object.state() == LIT, animationTime);
+                campfireFrame(state == LIT, animationTime);
 
             default -> throw new IllegalArgumentException(
-                "Unsupported structure: " + object.type()
+                "Unsupported structure: " + type
             );
         };
     }

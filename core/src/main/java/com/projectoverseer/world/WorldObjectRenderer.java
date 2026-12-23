@@ -22,6 +22,9 @@ import com.badlogic.gdx.Gdx;
 import com.projectoverseer.ItemIconRegistry;
 import com.projectoverseer.shared.items.ItemType;
 import com.projectoverseer.shared.placement.PlacedObject;
+import com.projectoverseer.gameplay.PlacementPreviewController.Preview;
+import com.projectoverseer.shared.placement.PlacementKey;
+import com.projectoverseer.shared.world.WeatherType;
 
 
 /** Draws resources, players, and mobs in a common back-to-front ground-Y order. */
@@ -130,6 +133,71 @@ public final class WorldObjectRenderer implements Disposable {
             batch.draw(particleTexture, particle.x, particle.y, 3f, 3f);
         }
         batch.setColor(1f, 1f, 1f, 1f);
+    }
+
+    public void renderPlacementPreview(
+        SpriteBatch batch,
+        Preview preview,
+        WeatherType weather
+    ) {
+        if (preview == null) {
+            return;
+        }
+
+        PlacementKey key = preview.key();
+
+        PlacementKey.Bounds bounds = key.bounds();
+
+        ResourceAppearance.Placement sprite =
+            ResourceAppearance.placement(
+                preview.type(),
+                key
+            );
+
+        TextureRegion region = placementTextures.previewRegion(
+            preview,
+            weather,
+            animationTime
+        );
+
+        float red = preview.canPlace() ? 0.25f : 1f;
+        float green = preview.canPlace() ? 1f : 0.22f;
+
+        float previousColor = batch.getPackedColor();
+
+        try {
+            batch.setColor(
+                red,
+                green,
+                0.25f,
+                0.30f
+            );
+
+            batch.draw(
+                particleTexture,
+                (float) bounds.x(),
+                (float) bounds.y(),
+                (float) bounds.width(),
+                (float) bounds.height()
+            );
+
+            batch.setColor(
+                red,
+                green,
+                0.35f,
+                0.72f
+            );
+
+            batch.draw(
+                region,
+                sprite.x(),
+                sprite.y(),
+                sprite.width(),
+                sprite.height()
+            );
+        } finally {
+            batch.setPackedColor(previousColor);
+        }
     }
 
     private TextureRegion placementIcon(

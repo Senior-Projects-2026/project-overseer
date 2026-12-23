@@ -105,17 +105,11 @@ public final class PlacementService {
         ItemType type,
         PlacementKey key
     ) {
-        if (type == ItemType.CAMPFIRE
-            && weather.get().extinguishesCampfires()) {
-
-            return new PlacedObject(
-                id,
-                type,
-                key,
-                PlacedObject.State.EXTINGUISHED
-            );
-        }
-
-        return PlacedObject.create(id, type, key);
+        return new PlacedObject(
+            id,
+            type,
+            key,
+            PlacedObject.initialState(type, weather.get())
+        );
     }
 }

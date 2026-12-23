@@ -284,16 +284,25 @@ public final class GameHUD implements Disposable {
     }
 
     public void render(float delta, boolean allowHotbarInput) {
-        hotbarInputEnabled = allowHotbarInput;
+        updateHotbarInput(allowHotbarInput);
+        draw(delta);
+    }
 
-        if (allowHotbarInput) {
-            for (int i = 0; i < NUMBER_KEYS.length; i++) {
-                if (Gdx.input.isKeyJustPressed(NUMBER_KEYS[i])) {
-                    inventory.selectSlot(i);
-                }
-            }
+    public void updateHotbarInput(boolean enabled) {
+        hotbarInputEnabled = enabled;
+
+        if (!enabled) {
+            return;
         }
 
+        for (int i = 0; i < NUMBER_KEYS.length; i++) {
+            if (Gdx.input.isKeyJustPressed(NUMBER_KEYS[i])) {
+                inventory.selectSlot(i);
+            }
+        }
+    }
+
+    public void draw(float delta) {
         stage.act(delta);
         refresh();
         stage.draw();

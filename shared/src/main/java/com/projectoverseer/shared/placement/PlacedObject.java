@@ -1,6 +1,7 @@
 package com.projectoverseer.shared.placement;
 
 import com.projectoverseer.shared.items.ItemType;
+import com.projectoverseer.shared.world.WeatherType;
 
 import java.util.Objects;
 
@@ -42,19 +43,36 @@ public record PlacedObject(long id, ItemType type, PlacementKey key, State state
         }
     }
 
+    public static State initialState(
+        ItemType type,
+        WeatherType weather
+    ) {
+        return switch (type) {
+            case FENCE_GATE -> State.CLOSED;
+
+            case FURNACE -> State.UNLIT;
+
+            case TORCH -> State.LIT;
+
+            case CAMPFIRE -> weather.extinguishesCampfires()
+                ? State.EXTINGUISHED
+                : State.LIT;
+
+            default -> State.NORMAL;
+        };
+    }
+
     public static PlacedObject create(
         long id,
         ItemType type,
         PlacementKey key
     ) {
-        State initial = switch (type) {
-            case FENCE_GATE -> State.CLOSED;
-            case CAMPFIRE, TORCH -> State.LIT;
-            case FURNACE -> State.UNLIT;
-            default -> State.NORMAL;
-        };
-
-        return new PlacedObject(id, type, key, initial);
+        return new PlacedObject(
+            id,
+            type,
+            key,
+            initialState(type, WeatherType.CLEAR)
+        );
     }
 
     public boolean blocksMovement() {

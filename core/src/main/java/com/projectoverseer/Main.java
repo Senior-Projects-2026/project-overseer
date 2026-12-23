@@ -35,6 +35,12 @@ import com.projectoverseer.shared.placement.PlacementMap;
 import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectSync;
 import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectRemoved;
 import com.projectoverseer.shared.placement.PlacementProtocol.PlacementRejected;
+import com.projectoverseer.gameplay.PlacementPreviewController;
+import com.projectoverseer.gameplay.PlacementPreviewController.Preview;
+import com.projectoverseer.shared.placement.PlacementActors;
+import com.projectoverseer.shared.placement.PlacementKey.Bounds;
+import com.projectoverseer.shared.placement.PlacementRules;
+import com.projectoverseer.shared.placement.PlacementProtocol.PlaceObjectRequest;
 
 import java.io.IOException;
 import java.util.*;
@@ -72,6 +78,14 @@ public class Main extends ApplicationAdapter {
     private final PlacementMap placements = new PlacementMap();
     private final PlacementSyncController placementSync =
         new PlacementSyncController(placements);
+    private final PlacementPreviewController placementPreview =
+        new PlacementPreviewController(
+            new PlacementRules(placements, this::loadedChunkAt),
+            this::placementActors
+        );
+
+    private final Vector2 hudPoint = new Vector2();
+    private final Vector3 worldPoint = new Vector3();
     private volatile long connectionGeneration;
     private TileRenderer tileRenderer;
     private WorldObjectRenderer worldObjectRenderer;
@@ -517,6 +531,7 @@ public class Main extends ApplicationAdapter {
         }
         connectionGeneration++;
         placementSync.reset();
+        placementPreview.reset();
 
         destroyedResources.clear();
         depletedBerryBushes.clear();
@@ -585,6 +600,7 @@ public class Main extends ApplicationAdapter {
             chatUI.clearHistory();
         }
         placementSync.reset();
+        placementPreview.reset();
         mobs.clear();
         if (mobRenderer != null) {
             mobRenderer.clearTracked();
@@ -659,16 +675,53 @@ public class Main extends ApplicationAdapter {
         return !craftingMenu.isOpen();
     }
 
-    private void handlePrimaryAction() {
-        if (gameState != GameState.PLAYING
-            || player.getStats().getHealth() == 0
-            || !isConnected
-            || craftingMenu.isOpen()
-            || !Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)
-            || chatUI.isTyping()) {
-            return;
+    private Chunk loadedChunkAt(int tileX, int tileY) {
+        if (chunkManager == null) {
+            return null;
         }
 
+        return chunkManager.getChunk(
+            Chunk.chunkCoordinate(tileX),
+            Chunk.chunkCoordinate(tileY)
+        );
+    }
+
+    private PlacementActors placementActors() {
+        Iterable<Bounds> others = () ->
+            otherPlayers.entrySet().stream()
+                .filter(entry ->
+                    movementRevisions.containsKey(entry.getKey())
+                )
+                .map(Map.Entry::getValue)
+                .filter(other -> other.getStats().getHealth() > 0)
+                .map(other ->
+                    PlacementActors.playerFeet(
+                        other.getX(),
+                        other.getY()
+                    )
+                )
+                .iterator();
+
+        Iterable<Bounds> livingMobs = () ->
+            mobs.values().stream()
+                .filter(mob -> mob.health > 0f)
+                .map(mob ->
+                    PlacementActors.mobBounds(
+                        mob.x,
+                        mob.y
+                    )
+                )
+                .iterator();
+
+        return new PlacementActors(
+            player.getX(),
+            player.getY(),
+            others,
+            livingMobs
+        );
+    }
+
+    private Vector3 worldCursor() {
         int screenX = Gdx.input.getX();
         int screenY = Gdx.input.getY();
 
@@ -678,18 +731,60 @@ public class Main extends ApplicationAdapter {
             || screenX >= viewport.getScreenX() + viewport.getScreenWidth()
             || bottomY < viewport.getScreenY()
             || bottomY >= viewport.getScreenY() + viewport.getScreenHeight()) {
-            return;
+            return null;
         }
 
-        Vector2 hudPoint = new Vector2(screenX, screenY);
-        hud.getStage().screenToStageCoordinates(hudPoint);
+        hud.getStage().screenToStageCoordinates(
+            hudPoint.set(screenX, screenY)
+        );
 
-        if (hudPoint.y >= 0 && hudPoint.y < 85f) {
-            return;
+        if (hudPoint.y >= 0f && hudPoint.y < 85f) {
+            return null;
         }
 
-        Vector3 mouseWorld = new Vector3(screenX, screenY, 0);
-        viewport.unproject(mouseWorld);
+        return viewport.unproject(
+            worldPoint.set(screenX, screenY, 0f)
+        );
+    }
+
+    private Preview updateWorldActions() {
+        if (player.getStats().getHealth() <= 0) {
+            return null;
+        }
+
+        Vector3 mouseWorld = worldCursor();
+        if (mouseWorld == null) {
+            return null;
+        }
+
+        Preview preview = placementPreview.update(
+            player.getInventory(),
+            mouseWorld.x,
+            mouseWorld.y,
+            Gdx.input.isKeyJustPressed(Input.Keys.R)
+        );
+
+        if (preview == null) {
+            handlePrimaryAction(mouseWorld);
+            handleSecondaryAction();
+            return null;
+        }
+
+        if (preview.canPlace() && Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
+            client.sendTCP(new PlaceObjectRequest(
+                preview.selectedSlot(),
+                preview.type(),
+                preview.key()
+            ));
+        }
+
+        return preview;
+    }
+
+    private void handlePrimaryAction(Vector3 mouseWorld) {
+        if (!Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
+            return;
+        }
 
         WorldResource resource =
             worldObjectRenderer.findResourceAt(
@@ -699,7 +794,11 @@ public class Main extends ApplicationAdapter {
             );
 
         if (resource == null) {
-            client.sendTCP(new AttackRequest(player.getInventory().getSelectedSlot(), mouseWorld.x, mouseWorld.y));
+            client.sendTCP(new AttackRequest(
+                player.getInventory().getSelectedSlot(),
+                mouseWorld.x,
+                mouseWorld.y
+            ));
             return;
         }
 
@@ -716,7 +815,11 @@ public class Main extends ApplicationAdapter {
         float dy = playerY - resourceY;
 
         if (dx * dx + dy * dy > punchRange * punchRange) {
-            client.sendTCP(new AttackRequest(player.getInventory().getSelectedSlot(), mouseWorld.x, mouseWorld.y));
+            client.sendTCP(new AttackRequest(
+                player.getInventory().getSelectedSlot(),
+                mouseWorld.x,
+                mouseWorld.y
+            ));
             return;
         }
 
@@ -780,6 +883,7 @@ public class Main extends ApplicationAdapter {
             return;
         }
         boolean allowGameplayInput = updateGameplayInput();
+        hud.updateHotbarInput(allowGameplayInput);
         player.update(chunks, allowGameplayInput);
         updateLoadedChunks();
 
@@ -833,10 +937,9 @@ public class Main extends ApplicationAdapter {
         camera.position.y = Math.round(camera.position.y) + shakeY;
 
         camera.update();
-        if (allowGameplayInput) {
-            handlePrimaryAction();
-            handleSecondaryAction();
-        }
+        Preview preview = allowGameplayInput
+            ? updateWorldActions()
+            : null;
 
         // Making the entire screen black for black screen borders
         Gdx.gl.glClearColor(0, 0, 0, 1);
@@ -860,16 +963,14 @@ public class Main extends ApplicationAdapter {
         tileRenderer.render(batch, chunks, camera);
         worldObjectRenderer.render(batch, chunks, placements.values(), camera, player, otherPlayers.values(), mobs.values(), mobRenderer);
         worldObjectRenderer.renderImpacts(batch, Gdx.graphics.getDeltaTime());
+        worldObjectRenderer.renderPlacementPreview(batch, preview, currentWeather);
         batch.end();
 
         // Weather
         weatherRenderer.update(currentWeather, Gdx.graphics.getDeltaTime());
         weatherRenderer.render(camera, batch, isNight);
 
-        hud.render(
-            Gdx.graphics.getDeltaTime(),
-            allowGameplayInput
-        );
+        hud.draw(Gdx.graphics.getDeltaTime());
 
         dayNightRenderer.render(camera, batch, currentDay, isNight);
     }
