@@ -3,6 +3,8 @@ package com.projectoverseer.world;
 import com.projectoverseer.shared.items.ItemType;
 import com.projectoverseer.shared.placement.PlacementKey;
 import com.projectoverseer.shared.world.WorldResource;
+import com.projectoverseer.shared.placement.PlacedObject;
+import com.projectoverseer.shared.placement.PlacementAnchor;
 
 /** Client-only sprite sizes and anchors; resource occupancy remains one tile. */
 final class ResourceAppearance {
@@ -16,6 +18,25 @@ final class ResourceAppearance {
         value *= 0xc4ceb9fe1a85ec53L;
         value ^= value >>> 33;
         return (int) Math.floorMod(value, 3L);
+    }
+
+    static Placement placement(PlacedObject object) {
+        Placement p = placement(object.type(), object.key());
+
+        if (object.type() == ItemType.FENCE_GATE
+            && object.state() == PlacedObject.State.OPEN
+            && object.key().anchor() == PlacementAnchor.EDGE_Y) {
+
+            return new Placement(
+                p.x(),
+                p.y(),
+                p.width() * 2f,
+                p.height(),
+                p.groundY()
+            );
+        }
+
+        return p;
     }
 
     static Placement placement(WorldResource resource) {
@@ -54,8 +75,8 @@ final class ResourceAppearance {
         return switch (type) {
             case WOODEN_FENCE, FENCE_GATE -> onEdge(key, 18f);
             case STONE_WALL -> onEdge(key, 26f);
-            case FURNACE -> onTile(x, y, 32f, 32f, 16f);
-            case TORCH -> onTile(x, y, 12f, 28f, 4f);
+            case FURNACE -> onTile(x, y, 28f, 40f, 16f);
+            case TORCH -> onTile(x, y, 8f, 32f, 4f);
             case CAMPFIRE -> campfire(x, y);
 
             default -> throw new IllegalArgumentException(

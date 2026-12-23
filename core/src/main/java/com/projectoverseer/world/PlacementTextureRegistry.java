@@ -20,8 +20,9 @@ final class PlacementTextureRegistry {
     private final EdgeTextures closedGate;
     private final EdgeTextures openGate;
 
-    private final TextureRegion furnace;
-    private final TextureRegion torch;
+    private final TextureRegion unlitFurnace;
+    private final Animation<TextureRegion> litFurnace;
+    private final Animation<TextureRegion> torch;
 
     private final Animation<TextureRegion> campfire;
     private final TextureRegion extinguished;
@@ -29,7 +30,9 @@ final class PlacementTextureRegistry {
     PlacementTextureRegistry(
         BiFunction<ItemType, String, TextureRegion> load,
         Animation<TextureRegion> campfire,
-        TextureRegion extinguished
+        TextureRegion extinguished,
+        Animation<TextureRegion> litFurnace,
+        Animation<TextureRegion> torch
     ) {
         fence = new EdgeTextures(
             load.apply(WOODEN_FENCE, Assets.WORLD_FENCE_X),
@@ -51,9 +54,13 @@ final class PlacementTextureRegistry {
             load.apply(FENCE_GATE, Assets.WORLD_GATE_Y_OPEN)
         );
 
-        furnace = load.apply(FURNACE, Assets.WORLD_FURNACE);
-        torch = load.apply(TORCH, Assets.WORLD_TORCH);
+        unlitFurnace = load.apply(
+            FURNACE,
+            Assets.WORLD_FURNACE_UNLIT
+        );
 
+        this.litFurnace = litFurnace;
+        this.torch = torch;
         this.campfire = campfire;
         this.extinguished = extinguished;
     }
@@ -67,12 +74,13 @@ final class PlacementTextureRegistry {
             case STONE_WALL -> wall.at(anchor);
 
             case FENCE_GATE ->
-                (object.state() == OPEN ? openGate : closedGate)
-                    .at(anchor);
+                (object.state() == OPEN ? openGate : closedGate).at(anchor);
 
-            case FURNACE -> furnace;
+            case FURNACE -> object.state() == LIT
+                ? litFurnace.getKeyFrame(animationTime, true)
+                : unlitFurnace;
 
-            case TORCH -> torch;
+            case TORCH -> torch.getKeyFrame(animationTime, true);
 
             case CAMPFIRE ->
                 campfireFrame(object.state() == LIT, animationTime);
@@ -85,7 +93,7 @@ final class PlacementTextureRegistry {
 
     TextureRegion campfireFrame(boolean lit, float animationTime) {
         return lit
-            ? campfire.getKeyFrame(animationTime)
+            ? campfire.getKeyFrame(animationTime, true)
             : extinguished;
     }
 
@@ -95,6 +103,7 @@ final class PlacementTextureRegistry {
             return switch (anchor) {
                 case EDGE_X -> x;
                 case EDGE_Y -> y;
+
                 case TILE -> throw new IllegalArgumentException(
                     "Expected an edge"
                 );

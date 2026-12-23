@@ -66,10 +66,31 @@ public final class WorldObjectRenderer implements Disposable {
 
             placementTextures = new PlacementTextureRegistry(
                 (type, path) -> loadPlacement(itemIcons, type, path),
-                loadAnimation(Assets.WORLD_CAMPFIRE, 256, 1024, 0.12f),
+
+                loadAnimation(
+                    itemIcons,
+                    ItemType.CAMPFIRE,
+                    Assets.WORLD_CAMPFIRE,
+                    0.12f
+                ),
+
                 loadCampfireExtinguished(
                     Assets.WORLD_CAMPFIRE_EXTINGUISHED,
                     3
+                ),
+
+                loadAnimation(
+                    itemIcons,
+                    ItemType.FURNACE,
+                    Assets.WORLD_FURNACE_LIT,
+                    0.12f
+                ),
+
+                loadAnimation(
+                    itemIcons,
+                    ItemType.TORCH,
+                    Assets.WORLD_TORCH,
+                    0.10f
                 )
             );
         } catch (RuntimeException e) {
@@ -111,21 +132,149 @@ public final class WorldObjectRenderer implements Disposable {
         batch.setColor(1f, 1f, 1f, 1f);
     }
 
+    private TextureRegion placementIcon(
+        ItemIconRegistry icons,
+        ItemType type,
+        String path
+    ) {
+        Gdx.app.log(
+            "Placement",
+            "Missing " + path + ", using icon for " + type.itemId()
+        );
+
+        return new TextureRegion(icons.texture(type));
+    }
+
+    private static TextureRegion crop(
+        Texture texture,
+        int x,
+        int y,
+        int width,
+        int height
+    ) {
+        float scale = texture.getWidth() / 2048f;
+
+        int left = Math.round(x * scale);
+        int top = Math.round(y * scale);
+
+        return new TextureRegion(
+            texture,
+            left,
+            top,
+            Math.round((x + width) * scale) - left,
+            Math.round((y + height) * scale) - top
+        );
+    }
+
+    private Animation<TextureRegion> loadAnimation(
+        ItemIconRegistry icons,
+        ItemType type,
+        String path,
+        float frameDuration
+    ) {
+        if (!Gdx.files.internal(path).exists()) {
+            return new Animation<>(
+                frameDuration,
+                placementIcon(icons, type, path)
+            );
+        }
+
+        Texture sheet = loadTexture(path);
+
+        TextureRegion[] frames = switch (path) {
+            case Assets.WORLD_CAMPFIRE ->
+                TextureRegion.split(sheet, 256, 1024)[0];
+
+            case Assets.WORLD_FURNACE_LIT ->
+                framesAt(
+                    sheet,
+                    352,
+                    300,
+                    426,
+                    36, 371, 706, 1042, 1377, 1712
+                );
+
+            case Assets.WORLD_TORCH ->
+                framesAt(
+                    sheet,
+                    256,
+                    192,
+                    768,
+                    84, 417, 757, 1098, 1438, 1774
+                );
+
+            default -> throw new IllegalArgumentException(
+                "Unknown animation: " + path
+            );
+        };
+
+        Animation<TextureRegion> animation =
+            new Animation<>(frameDuration, frames);
+
+        animation.setPlayMode(Animation.PlayMode.LOOP);
+
+        return animation;
+    }
+
+    private static TextureRegion[] framesAt(
+        Texture sheet,
+        int y,
+        int width,
+        int height,
+        int... offsetsX
+    ) {
+        TextureRegion[] frames = new TextureRegion[offsetsX.length];
+
+        for (int i = 0; i < frames.length; i++) {
+            frames[i] = crop(
+                sheet,
+                offsetsX[i],
+                y,
+                width,
+                height
+            );
+        }
+
+        return frames;
+    }
     private TextureRegion loadPlacement(
         ItemIconRegistry icons,
         ItemType type,
         String path
     ) {
         if (!Gdx.files.internal(path).exists()) {
-            Gdx.app.log(
-                "Placement",
-                "Missing " + path + ", using icon for " + type.itemId()
-            );
-
-            return new TextureRegion(icons.texture(type));
+            return placementIcon(icons, type, path);
         }
 
-        return new TextureRegion(loadTexture(path));
+        Texture texture = loadTexture(path);
+
+        return switch (path) {
+            case Assets.WORLD_FENCE_X ->
+                crop(texture, 0, 656, 2048, 735);
+
+            case Assets.WORLD_FENCE_Y ->
+                crop(texture, 922, 72, 204, 1976);
+
+            case Assets.WORLD_STONE_WALL_X ->
+                crop(texture, 165, 512, 1712, 1024);
+
+            case Assets.WORLD_STONE_WALL_Y ->
+                crop(texture, 528, 0, 992, 2048);
+
+            case Assets.WORLD_GATE_X_CLOSED, Assets.WORLD_GATE_X_OPEN ->
+                crop(texture, 176, 420, 1696, 1260);
+
+            case Assets.WORLD_GATE_Y_CLOSED ->
+                crop(texture, 880, 120, 288, 1826);
+
+            case Assets.WORLD_GATE_Y_OPEN ->
+                crop(texture, 880, 120, 576, 1826);
+
+            case Assets.WORLD_FURNACE_UNLIT ->
+                crop(texture, 458, 134, 1132, 1608);
+
+            default -> new TextureRegion(texture);
+        };
     }
 
     private Texture loadTexture(String path) {
@@ -258,10 +407,7 @@ public final class WorldObjectRenderer implements Disposable {
     ) {
         for (PlacedObject object : structures) {
             ResourceAppearance.Placement p =
-                ResourceAppearance.placement(
-                    object.type(),
-                    object.key()
-                );
+                ResourceAppearance.placement(object);
 
             if (!p.intersects(view)) {
                 continue;

@@ -52,7 +52,8 @@ public final class Assets {
     public static final String WORLD_GATE_Y_CLOSED = "world/fence_gate_y_closed.png";
     public static final String WORLD_GATE_X_OPEN = "world/fence_gate_x_open.png";
     public static final String WORLD_GATE_Y_OPEN = "world/fence_gate_y_open.png";
-    public static final String WORLD_FURNACE = "world/furnace.png";
+    public static final String WORLD_FURNACE_UNLIT = "world/furnace_unlit.png";
+    public static final String WORLD_FURNACE_LIT = "world/furnace_lit.png";
     public static final String WORLD_TORCH = "world/torch.png";
 
     // --- Audio ---
