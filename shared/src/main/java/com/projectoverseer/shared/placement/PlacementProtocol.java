@@ -24,7 +24,7 @@ public final class PlacementProtocol {
         kryo.register(PlacedObjectSync.class);
         kryo.register(PlacementRejected.class);
         kryo.register(PlacedObjectRemoved.class);
-        kryo.register(PlacedObjectRemoved.class);
+        kryo.register(InteractObjectRequest.class);
     }
 
     private static <E extends Enum<E>> void registerEnum(
