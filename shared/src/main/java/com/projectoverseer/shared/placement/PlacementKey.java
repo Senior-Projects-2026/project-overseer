@@ -10,7 +10,7 @@ public record PlacementKey(
     PlacementAnchor anchor
 ) {
 
-    private static final int HALF_THICKNESS = 3;
+    static final int HALF_THICKNESS = 3;
 
     public PlacementKey {
         Objects.requireNonNull(anchor, "anchor");

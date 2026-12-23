@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Collection;
 import java.util.Collections;
+import com.projectoverseer.shared.placement.PlacementKey.Bounds;
+import static com.projectoverseer.shared.placement.PlacementKey.HALF_THICKNESS;
+import static com.projectoverseer.shared.world.ResourceGatheringRules.TILE_SIZE;
 
 public final class PlacementMap {
 
@@ -13,6 +16,7 @@ public final class PlacementMap {
     private final Collection<PlacedObject> values =
         Collections.unmodifiableCollection(objects.values());
 
+    private static final PlacementAnchor[] ANCHORS = PlacementAnchor.values();
     public Collection<PlacedObject> values() {
         return values;
     }
@@ -94,6 +98,35 @@ public final class PlacementMap {
                 nextY
             )
         );
+    }
+
+    public boolean blocksMovement(Bounds area) {
+        if (objects.isEmpty()) {
+            return false;
+        }
+
+        int minX = tileAt(area.x() - HALF_THICKNESS);
+        int minY = tileAt(area.y() - HALF_THICKNESS);
+        int maxX = tileAt(area.x() + area.width() + HALF_THICKNESS);
+        int maxY = tileAt(area.y() + area.height() + HALF_THICKNESS);
+
+        for (long y = minY; y <= maxY; y++) {
+            for (long x = minX; x <= maxX; x++) {
+                for (PlacementAnchor anchor : ANCHORS) {
+                    PlacementKey key = new PlacementKey((int) x, (int) y, anchor);
+
+                    if (blocks(key) && area.overlaps(key.bounds())) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static int tileAt(double coordinate) {
+        return (int) Math.floor(coordinate / TILE_SIZE);
     }
 
     private boolean blocks(PlacementKey key) {

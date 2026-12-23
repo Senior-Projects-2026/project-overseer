@@ -20,6 +20,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import com.projectoverseer.shared.world.Chunk;
+import com.projectoverseer.shared.placement.PlacementActors;
+import com.projectoverseer.shared.placement.PlacementKey.Bounds;
+import com.projectoverseer.shared.placement.PlacementMap;
+
+import java.util.Objects;
 
 public class Player {
     public static final int DOWN = 0;
@@ -43,6 +48,7 @@ public class Player {
     private float speed = ClientConfig.getFloat("player.movement.speed", 100f);
     private final Vector2 movement = new Vector2();
     private final boolean localPlayer;
+    private final PlacementMap placements;
     private int direction = DOWN;
     private boolean moving;
     private float interpolationStartX;
@@ -83,35 +89,36 @@ public class Player {
     private Animation<TextureRegion> currentAnimation;
     private float stateTime = 0f;
 
-    public Player(boolean localPlayer, ItemIconRegistry itemIcons) {
-        this(localPlayer);
+    public Player(
+        boolean localPlayer,
+        ItemIconRegistry itemIcons,
+        PlacementMap placements
+    ) {
+        this(localPlayer, placements);
 
         for (ItemType type : HELD_ITEMS) {
             Texture texture = itemIcons.texture(type);
-
             TextureRegion right = new TextureRegion(texture);
             TextureRegion left = new TextureRegion(texture);
-
             left.flip(true, false);
-
-            heldItemVisuals.put(
-                type.itemId(),
-                new HeldItemVisual(texture, right, left)
-            );
+            heldItemVisuals.put(type.itemId(), new HeldItemVisual(texture, right, left));
         }
     }
 
     public Player(boolean localPlayer) {
+        this(localPlayer, new PlacementMap());
+    }
+
+    public Player(boolean localPlayer, PlacementMap placements) {
+        this.placements = Objects.requireNonNull(placements);
         this.localPlayer = localPlayer;
 
         if (Gdx.app != null) {
             spriteSheet = new Texture(Assets.PLAYER_SPRITESHEET);
 
-            TextureRegion[][] frames = TextureRegion.split(
-                spriteSheet,
+            TextureRegion[][] frames = TextureRegion.split(spriteSheet,
                 spriteSheet.getWidth() / 6,
-                spriteSheet.getHeight() / 16
-            );
+                spriteSheet.getHeight() / 16);
 
             walkUp = new Animation<>(0.1f, frames[12]);
             walkLeft = new Animation<>(0.1f, frames[14]);
@@ -126,8 +133,7 @@ public class Player {
             currentAnimation = walkDown;
         } else {
             // for testing
-            walkUp = walkLeft = walkDown = walkRight = walkUpLeft =
-                walkUpRight = walkDownLeft = walkDownRight = null;
+            walkUp = walkLeft = walkDown = walkRight = walkUpLeft = walkUpRight = walkDownLeft = walkDownRight = null;
             currentAnimation = null;
         }
     }
@@ -225,11 +231,44 @@ public class Player {
         }
 
         movement.scl(speed * Gdx.graphics.getDeltaTime());
-        if (movement.x != 0 && canMoveTo(x + movement.x, y, chunks)) {
-            x += movement.x;
+        move(chunks);
+    }
+    private void move(List<Chunk> chunks) {
+        if (movement.isZero()) {
+            return;
         }
-        if (movement.y != 0 && canMoveTo(x, y + movement.y, chunks)) {
-            y += movement.y;
+
+        int steps = (int) Math.ceil(
+            Math.max(Math.abs(movement.x), Math.abs(movement.y))
+        );
+
+        float stepX = movement.x / steps;
+        float stepY = movement.y / steps;
+
+        float startX = x;
+        float startY = y;
+
+        for (int i = 0; i < steps; i++) {
+            float previousX = x;
+            float previousY = y;
+
+            if (stepX != 0f && canMoveTo(x + stepX, y, chunks)) {
+                x += stepX;
+            }
+
+            if (stepY != 0f && canMoveTo(x, y + stepY, chunks)) {
+                y += stepY;
+            }
+
+            if (x == previousX && y == previousY) {
+                break;
+            }
+        }
+
+        moving = x != startX || y != startY;
+
+        if (!moving) {
+            stateTime = 0f;
         }
     }
 
@@ -373,15 +412,18 @@ public class Player {
 
     //// Checks if the player's entire Axis-Aligned Bounding Box (AABB) fits at the target coordinates.
     private boolean canMoveTo(float newX, float newY, List<Chunk> chunks) {
-        float hitboxWidth = 12f;
-        float hitboxHeight = 6f;
-        float offsetX = 10f;
-        float offsetY = 0f;
+        Bounds feet = PlacementActors.playerFeet(newX, newY);
 
-        return isWalkable(newX + offsetX, newY + offsetY, chunks) &&
-            isWalkable(newX + offsetX + hitboxWidth, newY + offsetY, chunks) &&
-            isWalkable(newX + offsetX, newY + offsetY + hitboxHeight, chunks) &&
-            isWalkable(newX + offsetX + hitboxWidth, newY + offsetY + hitboxHeight, chunks);
+        float left = (float) feet.x();
+        float bottom = (float) feet.y();
+        float right = (float) (feet.x() + feet.width());
+        float top = (float) (feet.y() + feet.height());
+
+        return !placements.blocksMovement(feet)
+            && isWalkable(left, bottom, chunks)
+            && isWalkable(right, bottom, chunks)
+            && isWalkable(left, top, chunks)
+            && isWalkable(right, top, chunks);
     }
 
     public void dispose() {

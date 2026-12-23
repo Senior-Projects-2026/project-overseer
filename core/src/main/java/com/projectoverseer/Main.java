@@ -216,7 +216,7 @@ public class Main extends ApplicationAdapter {
         client.start();
         Network.register(client);
 
-        player = new Player(true, itemIcons);
+        player = new Player(true, itemIcons, placements);
         inventoryController = new InventoryController(
             player.getInventory(),
             this::sendInventoryMove
@@ -245,7 +245,7 @@ public class Main extends ApplicationAdapter {
                         } else {
                             Player remote = otherPlayers.computeIfAbsent(
                                 position.playerId,
-                                id -> new Player(false, itemIcons)
+                                id -> new Player(false, itemIcons, placements)
                             );
                             if (position.correction) {
                                 remote.setRemoteState(position.x, position.y, position.direction, position.moving);
@@ -391,7 +391,7 @@ public class Main extends ApplicationAdapter {
                         } else {
                             attacker = otherPlayers.computeIfAbsent(
                                 attack.playerId,
-                                id -> new Player(false, itemIcons)
+                                id -> new Player(false, itemIcons, placements)
                             );
                         }
                         attacker.triggerAttack(attack.itemId);

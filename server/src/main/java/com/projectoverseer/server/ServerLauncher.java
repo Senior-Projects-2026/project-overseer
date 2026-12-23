@@ -86,6 +86,7 @@ import com.projectoverseer.server.placement.PlacementHandler;
 import com.projectoverseer.server.placement.PlacementService;
 import com.projectoverseer.shared.placement.PlacementMap;
 import com.projectoverseer.shared.placement.PlacementProtocol.PlaceObjectRequest;
+import com.projectoverseer.server.movement.WorldCollision;
 
 
 /** Launches the server application. */
@@ -208,6 +209,20 @@ public class ServerLauncher {
         weatherSystem = new WeatherSystem();
         extinguishedCampfires = new ArrayList<>();
         PlacementMap placements = new PlacementMap();
+        WorldCollision collision = new WorldCollision(
+            placements,
+            (tileX, tileY) -> {
+                Chunk chunk = findChunk(tileX, tileY);
+
+                return chunk != null && chunk.isWalkable(
+                    Chunk.localCoordinate(tileX),
+                    Chunk.localCoordinate(tileY)
+                );
+            }
+        );
+
+        float spawnX = ServerConfig.getFloat("player.spawn.x", 200f);
+        float spawnY = ServerConfig.getFloat("player.spawn.y", 200f);
 
         PlacementService placementService = new PlacementService(
             placements,
@@ -261,6 +276,18 @@ public class ServerLauncher {
                             return;
                         }
 
+                        WorldCollision.Spawn spawn = collision.findSpawn(spawnX, spawnY);
+
+                        if (spawn == null) {
+                            playerAdmission.removePlayer(playerId);
+
+                            connection.sendTCP(
+                                new JoinRejected("No free spawn point.")
+                            );
+
+                            return;
+                        }
+
                         String playerName = result.playerName();
 
                         if (!gameStarted) {
@@ -276,6 +303,7 @@ public class ServerLauncher {
                         connection.sendTCP(welcome);
 
                         CombatPlayer combatPlayer = new CombatPlayer(playerId);
+                        combatPlayer.respawn(spawn.x(), spawn.y());
                         combatPlayers.put(playerId, combatPlayer);
                         combat.register(combatPlayer);
 
@@ -324,7 +352,10 @@ public class ServerLauncher {
                         }
 
                         placementHandler.syncTo(connection);
-
+                        sendPositionCorrection(
+                            combatPlayer,
+                            broadcastToRegistered
+                        );
                         return;
                     }
 
@@ -359,50 +390,70 @@ public class ServerLauncher {
 
                         int playerId = connection.getID();
 
-                        float spawnX = ServerConfig.getFloat("player.spawn.x", 200f);
-                        float spawnY = ServerConfig.getFloat("player.spawn.y", 200f);
+                        WorldCollision.Spawn spawn = collision.findSpawn(
+                            spawnX,
+                            spawnY
+                        );
 
-                        combatPlayer.respawn(spawnX, spawnY);
+                        if (spawn == null) {
+                            return;
+                        }
+
+                        combatPlayer.respawn(spawn.x(), spawn.y());
 
                         SurvivalPlayer survivalPlayer = survivalPlayers.get(playerId);
+
                         if (survivalPlayer != null) {
                             survivalPlayer.reset();
                         }
 
-                        PlayerPosition previous = players.get(playerId);
-                        int direction = previous == null ? 0 : previous.direction;
-
-                        PlayerPosition position = new PlayerPosition(
-                            playerId, spawnX, spawnY, direction, false
+                        sendPositionCorrection(
+                            combatPlayer,
+                            broadcastToRegistered
                         );
-                        position.correction = true;
-                        position.movementRevision = combatPlayer.movementRevision();
 
-                        players.put(playerId, position);
-
-                        server.sendToAllTCP(position);
                         connection.sendTCP(healthPacket(combatPlayer));
+
                         if (survivalPlayer != null) {
-                            connection.sendTCP(new PlayerHunger(playerId, survivalPlayer.hunger()));
+                            connection.sendTCP(
+                                new PlayerHunger(playerId, survivalPlayer.hunger())
+                            );
                         }
 
                         System.out.println("SERVER: Player " + playerId + " respawned.");
+
                         return;
-                    }
-
-                    if (!combatPlayer.isAlive()) return;
-                    if (object instanceof Ping ping) {
-                        System.out.println("SERVER: Received from client -> " + ping.message);
-
-                        Ping response = new Ping();
-                        response.message = "Pong from server, I hear you perfectly!";
-                        connection.sendTCP(response);
                     } else if (object instanceof PositionUpdate update) {
+                        if (update.movementRevision != combatPlayer.movementRevision()) {
+                            return;
+                        }
+
+                        if (!collision.canMovePlayer(
+                            combatPlayer.x(),
+                            combatPlayer.y(),
+                            update.x,
+                            update.y
+                        )) {
+                            combatPlayer.moveTo(
+                                combatPlayer.x(),
+                                combatPlayer.y()
+                            );
+
+                            sendPositionCorrection(
+                                combatPlayer,
+                                broadcastToRegistered
+                            );
+
+                            return;
+                        }
+
                         if (!combatPlayer.updatePosition(
                             update.x,
                             update.y,
                             update.movementRevision
-                        )) return;
+                        )) {
+                            return;
+                        }
 
                         PlayerPosition position = new PlayerPosition(
                             connection.getID(),
@@ -413,17 +464,25 @@ public class ServerLauncher {
                         );
 
                         players.put(connection.getID(), position);
+
                         position.movementRevision = combatPlayer.movementRevision();
 
                         Inventory inventory = playerInventories.get(connection.getID());
 
-                        if (inventory != null && Inventory.isHotbarSlot(update.selectedSlot)) {
+                        if (inventory != null
+                            && Inventory.isHotbarSlot(update.selectedSlot)) {
+
                             ItemStack held = inventory.getSlot(update.selectedSlot);
-                            position.heldItemId = held == null ? "" : held.itemId();
+
+                            position.heldItemId = held == null
+                                ? ""
+                                : held.itemId();
                         }
 
                         for (Connection recipient : server.getConnections()) {
-                            if (recipient.getID() != connection.getID()) {
+                            if (recipient.getID() != connection.getID()
+                                && playerAdmission.isRegistered(recipient.getID())) {
+
                                 recipient.sendUDP(position);
                             }
                         }
@@ -445,11 +504,13 @@ public class ServerLauncher {
                         server.sendToAllTCP(accepted);
                         boolean mobsChanged = false;
                         for (CombatTarget target : combat.resolve(combatPlayer.combatId(), swing)) {
-                            Knockback.apply(target, swing.directionX(), swing.directionY(), swing.stats().knockback(),
-                                (tileX, tileY) -> {
-                                    Chunk chunk = findChunk(tileX, tileY);
-                                    return chunk != null && chunk.isWalkable(Chunk.localCoordinate(tileX), Chunk.localCoordinate(tileY));
-                                });
+                            Knockback.apply(
+                                target,
+                                swing.directionX(),
+                                swing.directionY(),
+                                swing.stats().knockback(),
+                                collision
+                            );
                             System.out.println("SERVER: " + combatPlayer.combatId() + " hit "
                                 + target.combatId() + " for " + swing.stats().damage());
                             if (target instanceof AiEntity enemy) {
@@ -462,19 +523,21 @@ public class ServerLauncher {
                                 }
                             }
                             if (target instanceof CombatPlayer victim) {
-                                PlayerPosition previous = players.get(victim.playerId());
-                                PlayerPosition correction = new PlayerPosition(victim.playerId(), victim.x(), victim.y(),
-                                    previous == null ? 0 : previous.direction, false);
-                                correction.correction = true;
-                                correction.heldItemId = victim.isAlive() && previous != null ? previous.heldItemId : "";
-                                correction.movementRevision = victim.movementRevision();
-                                players.put(victim.playerId(), correction);
-                                server.sendToAllTCP(correction);
+                                sendPositionCorrection(
+                                    victim,
+                                    broadcastToRegistered
+                                );
 
                                 if (victim.isAlive()) {
-                                    server.sendToTCP(victim.playerId(), healthPacket(victim));
+                                    server.sendToTCP(
+                                        victim.playerId(),
+                                        combatHealthPacket(victim)
+                                    );
                                 } else {
-                                    handlePlayerDeath(victim.playerId(), server);
+                                    handlePlayerDeath(
+                                        victim.playerId(),
+                                        server
+                                    );
                                 }
                             }
                         }
@@ -969,6 +1032,40 @@ public class ServerLauncher {
         }
     }
 
+
+    private static PlayerHealth combatHealthPacket(CombatPlayer player) {
+        PlayerHealth packet = healthPacket(player);
+        packet.combatDamage = true;
+        return packet;
+    }
+
+    private static void sendPositionCorrection(
+        CombatPlayer player,
+        Consumer<Object> broadcast
+    ) {
+        int id = player.playerId();
+
+        PlayerPosition previous = players.get(id);
+
+        PlayerPosition correction = new PlayerPosition(
+            id,
+            player.x(),
+            player.y(),
+            previous == null ? 0 : previous.direction,
+            false
+        );
+
+        correction.correction = true;
+        correction.movementRevision = player.movementRevision();
+
+        correction.heldItemId = player.isAlive() && previous != null
+            ? previous.heldItemId
+            : "";
+
+        players.put(id, correction);
+
+        broadcast.accept(correction);
+    }
     private static PlayerHealth healthPacket(CombatPlayer player) {
         PlayerHealth packet = new PlayerHealth();
         packet.playerId = player.playerId();
