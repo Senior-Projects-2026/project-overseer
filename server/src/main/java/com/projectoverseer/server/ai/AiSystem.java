@@ -10,6 +10,11 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 
+import com.projectoverseer.shared.placement.PlacementActors;
+import com.projectoverseer.shared.placement.PlacementKey.Bounds;
+
+import java.util.function.Predicate;
+
 /**
  * Owns all AI entities. Call {@link #update(float, Collection)} once per server tick
  * from the game loop, on the game-loop thread only.
@@ -26,26 +31,64 @@ public class AiSystem {
     private final List<Chunk> chunks;
     private final float tileSize;
     private float scanTimer;
+    private final Predicate<Bounds> canOccupy;
 
     /** Creates a system for generic, non-pathing AI entities. */
     public AiSystem() {
         pathfinder = null;
         chunks = null;
         tileSize = 0.0f;
+        canOccupy = area -> true;
+    }
+
+    public AiSystem(
+        Pathfinder pathfinder,
+        List<Chunk> chunks,
+        float tileSize
+    ) {
+        this(pathfinder, chunks, tileSize, area -> true);
     }
 
     /** Creates a system that can spawn A*-driven hostile wildlife. */
-    public AiSystem(Pathfinder pathfinder, List<Chunk> chunks, float tileSize) {
+    public AiSystem(
+        Pathfinder pathfinder,
+        List<Chunk> chunks,
+        float tileSize,
+        Predicate<Bounds> canOccupy
+    ) {
         if (!Float.isFinite(tileSize) || tileSize <= 0.0f) {
-            throw new IllegalArgumentException("tileSize must be positive and finite");
+            throw new IllegalArgumentException(
+                "tileSize must be positive and finite"
+            );
         }
-        this.pathfinder = java.util.Objects.requireNonNull(pathfinder, "pathfinder");
-        this.chunks = java.util.Objects.requireNonNull(chunks, "chunks");
+
+        this.pathfinder = java.util.Objects.requireNonNull(
+            pathfinder,
+            "pathfinder"
+        );
+
+        this.chunks = java.util.Objects.requireNonNull(
+            chunks,
+            "chunks"
+        );
+
         this.tileSize = tileSize;
+
+        this.canOccupy = java.util.Objects.requireNonNull(
+            canOccupy,
+            "canOccupy"
+        );
+    }
+
+    public boolean canSpawnAt(float x, float y) {
+        return canOccupy.test(
+            PlacementActors.mobBounds(x, y)
+        );
     }
 
     public AiEntity spawn(String id, float x, float y, AiConfig config) {
         AiEntity entity = new AiEntity(id, x, y, config);
+        entity.setCollisionCheck(canOccupy);
         entities.add(entity);
         return entity;
     }
@@ -55,6 +98,7 @@ public class AiSystem {
             throw new IllegalStateException("Pathfinding configuration is required for aggressive mobs");
         }
         AggressiveAiEntity entity = new AggressiveAiEntity(id, x, y, type, pathfinder, chunks, tileSize);
+        entity.setCollisionCheck(canOccupy);
         entities.add(entity);
         return entity;
     }

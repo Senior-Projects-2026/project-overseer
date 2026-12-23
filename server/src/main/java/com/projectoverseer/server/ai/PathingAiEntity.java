@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Objects;
 
 public class PathingAiEntity extends AiEntity {
-    private static final float WAYPOINT_RADIUS = 2.0f;
+    private static final float WAYPOINT_RADIUS = 0.1f;
     private static final float REPATH_INTERVAL = 0.25f;
 
     private final Pathfinder pathfinder;
@@ -64,16 +64,17 @@ public class PathingAiEntity extends AiEntity {
         TilePosition end = toTile(destination);
 
         if (start.equals(end)) {
+            clearPath();
             super.moveTowards(destination, speed);
             return;
         }
 
         repathTimer -= getDeltaTime();
 
-        if (!end.equals(plannedDestination) || path.isEmpty() || repathTimer <= 0f) {
+        if (!end.equals(plannedDestination) || repathTimer <= 0f) {
             path = pathfinder.findPath(start, end, chunks);
             plannedDestination = end;
-            nextWaypoint = path.size() > 1 ? 1 : 0;
+            nextWaypoint = firstWaypoint(start);
             repathTimer = REPATH_INTERVAL;
         }
 
@@ -92,6 +93,22 @@ public class PathingAiEntity extends AiEntity {
         }
 
         super.moveTowards(destination, speed);
+    }
+
+    private int firstWaypoint(TilePosition start) {
+        if (path.size() < 2) {
+            return 0;
+        }
+
+        tileCenter(start, waypointCenter);
+
+        boolean vertical = path.get(1).x() == start.x();
+
+        float offset = vertical
+            ? getPosition().x - waypointCenter.x
+            : getPosition().y - waypointCenter.y;
+
+        return Math.abs(offset) <= WAYPOINT_RADIUS ? 1 : 0;
     }
 
     private TilePosition toTile(Vector2 position) {

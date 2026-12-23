@@ -157,7 +157,6 @@ public class ServerLauncher {
         int udpPort = ServerConfig.getInt("server.udp.port", Network.UDP_PORT);
         worldGenerator = new WorldGenerator(worldSeed);
         worldChunks = new ArrayList<>(worldGenerator.generateInitialChunks());
-        aiSystem = new AiSystem(new AStarPathfinder(), worldChunks, TILE_SIZE);
         System.out.println("SERVER: World seed " + worldSeed + ", generator version "
             + WorldGenerator.VERSION + ", chunks " + worldChunks.size());
         Server server = new Server();
@@ -219,6 +218,13 @@ public class ServerLauncher {
                     Chunk.localCoordinate(tileY)
                 );
             }
+        );
+
+        aiSystem = new AiSystem(
+            new AStarPathfinder(placements),
+            worldChunks,
+            TILE_SIZE,
+            collision::canOccupy
         );
 
         float spawnX = ServerConfig.getFloat("player.spawn.x", 200f);
@@ -531,7 +537,7 @@ public class ServerLauncher {
                                 if (victim.isAlive()) {
                                     server.sendToTCP(
                                         victim.playerId(),
-                                        combatHealthPacket(victim)
+                                        healthPacket(victim)
                                     );
                                 } else {
                                     handlePlayerDeath(
@@ -1032,13 +1038,6 @@ public class ServerLauncher {
         }
     }
 
-
-    private static PlayerHealth combatHealthPacket(CombatPlayer player) {
-        PlayerHealth packet = healthPacket(player);
-        packet.combatDamage = true;
-        return packet;
-    }
-
     private static void sendPositionCorrection(
         CombatPlayer player,
         Consumer<Object> broadcast
@@ -1308,16 +1307,15 @@ public class ServerLauncher {
                 double dist = MIN_SPAWN_RADIUS + Math.random() * (MAX_SPAWN_RADIUS - MIN_SPAWN_RADIUS);
                 float worldX = (float) (anchor.x + 16f + Math.cos(angle) * dist);
                 float worldY = (float) (anchor.y + 16f + Math.sin(angle) * dist);
-
                 int tileX = (int) Math.floor(worldX / TILE_SIZE);
                 int tileY = (int) Math.floor(worldY / TILE_SIZE);
-                Chunk chunk = findChunk(tileX, tileY);
-                if (!chunk.isWalkable(Chunk.localCoordinate(tileX), Chunk.localCoordinate(tileY))) continue;
-
+                float centerX = (tileX + 0.5f) * TILE_SIZE;
+                float centerY = (tileY + 0.5f) * TILE_SIZE;
+                if (!aiSystem.canSpawnAt(centerX, centerY)) {continue;}
                 boolean tooClose = false;
                 for (PlayerPosition other : activePlayers) {
-                    float dx = worldX - (other.x + 16f);
-                    float dy = worldY - (other.y + 16f);
+                    float dx = centerX - (other.x + 16f);
+                    float dy = centerY - (other.y + 16f);
                     if (dx * dx + dy * dy < MIN_SPAWN_RADIUS * MIN_SPAWN_RADIUS) {
                         tooClose = true;
                         break;
@@ -1326,9 +1324,7 @@ public class ServerLauncher {
                 if (tooClose) continue;
 
                 String id = type.name().toLowerCase() + "-" + (nextMobSeq++);
-                AggressiveAiEntity mob = aiSystem.spawnAggressive(
-                    id, (tileX + 0.5f) * TILE_SIZE, (tileY + 0.5f) * TILE_SIZE, type
-                );
+                AggressiveAiEntity mob = aiSystem.spawnAggressive(id, centerX, centerY, type);
                 combatSystem.register(mob);
                 break;
             }

@@ -95,7 +95,7 @@ public enum EntityState implements State<AiEntity> {
         @Override
         public void enter(AiEntity entity) {
             if (entity.hasValidTarget()) {
-                entity.getTargetPosition().set(entity.getTargetEntity().getPosition());
+                entity.getTargetPosition().set(entity.getTargetEntity().getGroundPosition());
             }
         }
 
@@ -115,13 +115,13 @@ public enum EntityState implements State<AiEntity> {
             }
 
             // 3. Transition to ATTACK once within attack range
-            if (entity.isTargetInRange(entity.getConfig().attackRange())) {
+            if (entity.canAttackTarget(entity.getConfig().attackRange())) {
                 entity.getStateMachine().changeState(ATTACK);
                 return;
             }
 
             // 4. Track target position and move towards it
-            entity.getTargetPosition().set(entity.getTargetEntity().getPosition());
+            entity.getTargetPosition().set(entity.getTargetEntity().getGroundPosition());
             entity.moveTowards(entity.getTargetPosition(), entity.getConfig().chaseSpeed());
         }
     },
@@ -130,7 +130,7 @@ public enum EntityState implements State<AiEntity> {
         @Override
         public void enter(AiEntity entity) {
             if (entity.hasValidTarget()) {
-                entity.getTargetPosition().set(entity.getTargetEntity().getPosition());
+                entity.getTargetPosition().set(entity.getTargetEntity().getGroundPosition());
             }
         }
 
@@ -145,7 +145,7 @@ public enum EntityState implements State<AiEntity> {
 
             // 2. Hysteresis buffer (1.2x attackRange) prevents flickering between ATTACK and CHASE
             //    (no leash check needed here: the entity doesn't move while attacking)
-            if (!entity.isTargetInRange(entity.getConfig().attackRange() * 1.2f)) {
+            if (!entity.canAttackTarget(entity.getConfig().attackRange() * 1.2f)) {
                 entity.getStateMachine().changeState(CHASE);
                 return;
             }
@@ -210,7 +210,7 @@ public enum EntityState implements State<AiEntity> {
             }
 
             // 2. Move directly away from threat's position
-            entity.getTargetPosition().set(entity.getTargetEntity().getPosition());
+            entity.getTargetPosition().set(entity.getTargetEntity().getGroundPosition());
             entity.moveAwayFrom(entity.getTargetPosition(), entity.getConfig().fleeSpeed());
             entity.decrementStateTimer();
 
