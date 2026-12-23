@@ -17,7 +17,9 @@ public enum PlacementResult {
     MOB_BLOCKING,
     STALE_OBJECT,
     INVALID_INTERACTION,
-    INVENTORY_FULL;
+    INVENTORY_FULL,
+    BAD_WEATHER,
+    ALREADY_LIT;
 
     public boolean isValid() {
         return this == VALID;

@@ -13,6 +13,12 @@ import java.util.List;
 import com.projectoverseer.shared.world.ResourceGatheringRules;
 import com.projectoverseer.shared.world.ResourceType;
 
+import com.projectoverseer.shared.placement.PlacementAnchor;
+import com.projectoverseer.shared.world.Chunk;
+import com.projectoverseer.shared.world.WorldResource;
+
+import static com.projectoverseer.shared.placement.PlacementProtocol.LightCampfireRequest.GENERATED;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -35,6 +41,7 @@ public final class PlacementService {
     ) {
     }
 
+    private final PlacementRules.ChunkLookup chunks;
     private final PlacementMap placements;
     private final PlacementRules rules;
     private final Supplier<WeatherType> weather;
@@ -48,6 +55,7 @@ public final class PlacementService {
         Supplier<WeatherType> weather
     ) {
         this.placements = placements;
+        this.chunks = chunks;
         this.rules = new PlacementRules(placements, chunks);
         this.weather = weather;
 
@@ -59,6 +67,10 @@ public final class PlacementService {
 
     public List<PlacedObject> snapshot() {
         return placements.snapshot();
+    }
+
+    PlacedObject get(PlacementKey key) {
+        return placements.get(key);
     }
 
     public Result tryInteract(
@@ -172,6 +184,120 @@ public final class PlacementService {
         }
 
         return destroy(target, inventory);
+    }
+
+    public PlacementResult tryLightCampfire(
+        PlacementActors actors,
+        Inventory inventory,
+        int slot,
+        long objectId,
+        PlacementKey key
+    ) {
+        if (key == null || key.anchor() != PlacementAnchor.TILE) {
+            return INVALID_POSITION;
+        }
+
+        if (!Inventory.isHotbarSlot(slot)) {
+            return INVALID_SLOT;
+        }
+
+        if (inventory == null) {
+            return MISSING_ITEM;
+        }
+
+        if (!actors.withinReach(
+            key.bounds(),
+            PlacementRules.RANGE
+        )) {
+            return OUT_OF_RANGE;
+        }
+
+        if (weather.get().extinguishesCampfires()) {
+            return BAD_WEATHER;
+        }
+
+        PlacedObject fire = placements.get(key);
+
+        if (objectId == GENERATED && fire == null) {
+            return lightGeneratedCampfire(inventory, slot, key);
+        }
+
+        if (fire == null || fire.id() != objectId) {
+            return STALE_OBJECT;
+        }
+
+        if (fire.type() != ItemType.CAMPFIRE) {
+            return INVALID_INTERACTION;
+        }
+
+        if (fire.state() == PlacedObject.State.LIT) {
+            return ALREADY_LIT;
+        }
+
+        if (!placements.trySetState(
+            fire,
+            PlacedObject.State.LIT
+        )) {
+            return STALE_OBJECT;
+        }
+
+        if (!inventory.tryConsumeHotbarItem(
+            slot,
+            ItemType.LIGHTER.itemId()
+        )) {
+            placements.trySetState(
+                placements.get(key),
+                fire.state()
+            );
+
+            return ITEM_MISMATCH;
+        }
+
+        return VALID;
+    }
+
+    private PlacementResult lightGeneratedCampfire(
+        Inventory inventory,
+        int slot,
+        PlacementKey key
+    ) {
+        Chunk chunk = chunks.atTile(
+            key.tileX(),
+            key.tileY()
+        );
+
+        if (chunk == null) {
+            return CHUNK_UNAVAILABLE;
+        }
+
+        int x = Chunk.localCoordinate(key.tileX());
+        int y = Chunk.localCoordinate(key.tileY());
+
+        WorldResource fire = chunk.getResource(x, y);
+
+        if (fire == null || fire.type() != ResourceType.CAMPFIRE) {
+            return STALE_OBJECT;
+        }
+
+        if (fire.count() > 0) {
+            return ALREADY_LIT;
+        }
+
+        if (!inventory.tryConsumeHotbarItem(
+            slot,
+            ItemType.LIGHTER.itemId()
+        )) {
+            return ITEM_MISMATCH;
+        }
+
+        chunk.setResource(
+            x,
+            y,
+            ResourceType.CAMPFIRE,
+            1
+        );
+
+        return VALID;
     }
 
     private HitResult destroy(

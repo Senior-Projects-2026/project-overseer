@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Consumer;
 
 import com.esotericsoftware.kryonet.Connection;
 import com.esotericsoftware.kryonet.Listener;
@@ -81,7 +82,7 @@ import com.projectoverseer.server.weather.WeatherSystem;
 import com.projectoverseer.shared.Network.MoveItemRequest;
 import com.projectoverseer.server.gathering.RockDrops;
 import com.projectoverseer.shared.placement.PlacementProtocol.HitObjectRequest;
-import java.util.function.Consumer;
+import com.projectoverseer.shared.placement.PlacementProtocol.LightCampfireRequest;
 
 import com.projectoverseer.server.placement.PlacementHandler;
 import com.projectoverseer.server.placement.PlacementService;
@@ -150,6 +151,7 @@ public class ServerLauncher {
     private static final float MOB_DESPAWN_RADIUS = ServerConfig.getFloat("ai.despawn.radius", 1100f);
     private static List<CampfireUpdated> extinguishedCampfires;
     private static WeatherSystem weatherSystem;
+    private static Consumer<Object> broadcastToRegistered;
 
 
     public static void main(String[] args) throws IOException {
@@ -168,11 +170,10 @@ public class ServerLauncher {
 
         PlayerAdmission playerAdmission = new PlayerAdmission();
 
-        Consumer<Object> broadcastToRegistered = packet -> {
+        broadcastToRegistered = packet -> {
             for (Connection recipient : server.getConnections()) {
                 if (recipient.isConnected()
                     && playerAdmission.isRegistered(recipient.getID())) {
-
                     recipient.sendTCP(packet);
                 }
             }
@@ -207,9 +208,9 @@ public class ServerLauncher {
 
         Map<Long, Integer> campfireHits = new HashMap<>();
         List<CampfireRemoved> destroyedCampfires = new ArrayList<>();
-        weatherSystem = new WeatherSystem();
-        extinguishedCampfires = new ArrayList<>();
         PlacementMap placements = new PlacementMap();
+        weatherSystem = new WeatherSystem(placements);
+        extinguishedCampfires = new ArrayList<>();
         WorldCollision collision = new WorldCollision(
             placements,
             (tileX, tileY) -> {
@@ -378,6 +379,15 @@ public class ServerLauncher {
 
                     if (object instanceof InteractObjectRequest request) {
                         placementHandler.handleInteraction(connection, request);
+                        return;
+                    }
+                    if (object instanceof LightCampfireRequest request) {
+                        placementHandler.handleLight(
+                            connection,
+                            request,
+                            extinguishedCampfires
+                        );
+
                         return;
                     }
                     if (object instanceof HitObjectRequest request) {
@@ -1225,7 +1235,12 @@ public class ServerLauncher {
 
         boolean isNight = timeTimer > DAY_LENGTH_SECONDS * NIGHT_THRESHOLD;
 
-        weatherSystem.update(delta, worldChunks, server::sendToAllTCP, extinguishedCampfires);
+        weatherSystem.update(
+            delta,
+            worldChunks,
+            broadcastToRegistered,
+            extinguishedCampfires
+        );
 
         handleDeadPlayers(survival.update(delta, survivalPlayers, combatPlayers, weatherSystem.current()), server);
         syncHunger(delta, server);

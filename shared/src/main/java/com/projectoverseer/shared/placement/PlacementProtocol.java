@@ -27,6 +27,7 @@ public final class PlacementProtocol {
         kryo.register(InteractObjectRequest.class);
         kryo.register(HitObjectRequest.class);
         kryo.register(PlacedObjectHit.class);
+        kryo.register(LightCampfireRequest.class);
     }
 
     private static <E extends Enum<E>> void registerEnum(
@@ -103,5 +104,12 @@ public final class PlacementProtocol {
         long objectId,
         PlacementKey key
     ) {
+    }
+    public record LightCampfireRequest(
+        long objectId,
+        PlacementKey key,
+        int selectedSlot
+    ) {
+        public static final long GENERATED = 0L;
     }
 }

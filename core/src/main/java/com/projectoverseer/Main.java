@@ -17,6 +17,7 @@ import com.projectoverseer.entities.Player;
 import com.projectoverseer.environment.DayNightRenderer;
 import com.projectoverseer.environment.WeatherRenderer;
 import com.projectoverseer.gameplay.InventoryController;
+import com.projectoverseer.gameplay.ItemStack;
 import com.projectoverseer.shared.Network;
 import com.projectoverseer.shared.Network.*;
 import com.projectoverseer.shared.chat.ChatMessage;
@@ -48,6 +49,7 @@ import com.projectoverseer.shared.placement.PlacementAnchor;
 import com.projectoverseer.shared.placement.PlacementKey;
 import com.projectoverseer.shared.placement.PlacementProtocol.HitObjectRequest;
 import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectHit;
+import com.projectoverseer.shared.placement.PlacementProtocol.LightCampfireRequest;
 
 import java.io.IOException;
 import java.util.*;
@@ -345,7 +347,7 @@ public class Main extends ApplicationAdapter {
                         );
                     });
                 } else if (object instanceof CampfireRemoved removed) {
-                    Gdx.app.postRunnable(() -> {
+                    postSessionUpdate(connection, () -> {
                         removeCampfireFromWorld(
                             removed.tileX,
                             removed.tileY
@@ -472,11 +474,11 @@ public class Main extends ApplicationAdapter {
                         showMenu(connectionError);
                     });
                 } else if (object instanceof WeatherSync sync) {
-                    Gdx.app.postRunnable(() -> {
+                    postSessionUpdate(connection, () -> {
                         currentWeather = sync.weatherType;
                     });
                 } else if (object instanceof CampfireUpdated updated) {
-                    Gdx.app.postRunnable(() -> {
+                    postSessionUpdate(connection, () -> {
                         long key = resourceKey(updated.tileX, updated.tileY);
                         if (updated.count == 0) {
                             extinguishedCampfires.add(key);
@@ -911,7 +913,10 @@ public class Main extends ApplicationAdapter {
         return true;
     }
 
-    private void handleSecondaryAction(Vector3 mouseWorld, Preview preview) {
+    private void handleSecondaryAction(
+        Vector3 mouseWorld,
+        Preview preview
+    ) {
         PlacedObject target = worldObjectRenderer.findStructureAt(
             placements.values(),
             mouseWorld.x,
@@ -925,12 +930,76 @@ public class Main extends ApplicationAdapter {
                 target.key(),
                 target.state()
             ));
+
             return;
         }
 
-        if (preview == null) {
-            client.sendTCP(new ConsumeItemRequest(
-                player.getInventory().getSelectedSlot()
+        if (preview != null) {
+            return;
+        }
+
+        int slot = player.getInventory().getSelectedSlot();
+
+        ItemStack held = player.getInventory().getSlot(slot);
+
+        if (held != null
+            && ItemType.LIGHTER.itemId().equals(held.itemId())) {
+
+            useLighter(mouseWorld, slot);
+            return;
+        }
+
+        client.sendTCP(new ConsumeItemRequest(slot));
+    }
+
+    private void useLighter(
+        Vector3 mouseWorld,
+        int slot
+    ) {
+        PlacementKey key = PlacementKey.snap(
+            mouseWorld.x,
+            mouseWorld.y,
+            PlacementAnchor.TILE
+        );
+
+        PlacedObject placed = placements.get(key);
+
+        if (placed != null) {
+            if (placed.type() == ItemType.CAMPFIRE
+                && placed.state() == PlacedObject.State.EXTINGUISHED) {
+
+                client.sendTCP(new LightCampfireRequest(
+                    placed.id(),
+                    key,
+                    slot
+                ));
+            }
+
+            return;
+        }
+
+        Chunk chunk = loadedChunkAt(
+            key.tileX(),
+            key.tileY()
+        );
+
+        if (chunk == null) {
+            return;
+        }
+
+        WorldResource fire = chunk.getResource(
+            Chunk.localCoordinate(key.tileX()),
+            Chunk.localCoordinate(key.tileY())
+        );
+
+        if (fire != null
+            && fire.type() == ResourceType.CAMPFIRE
+            && fire.count() == 0) {
+
+            client.sendTCP(new LightCampfireRequest(
+                LightCampfireRequest.GENERATED,
+                key,
+                slot
             ));
         }
     }

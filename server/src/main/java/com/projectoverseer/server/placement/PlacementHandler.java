@@ -16,6 +16,10 @@ import com.projectoverseer.shared.placement.PlacementProtocol.InteractObjectRequ
 import com.projectoverseer.shared.placement.PlacementProtocol.HitObjectRequest;
 import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectHit;
 import com.projectoverseer.shared.placement.PlacementProtocol.PlacedObjectRemoved;
+import com.projectoverseer.shared.Network.CampfireUpdated;
+import com.projectoverseer.shared.placement.PlacementProtocol.LightCampfireRequest;
+
+import java.util.List;
 
 import java.util.Collection;
 import java.util.Map;
@@ -116,6 +120,61 @@ public final class PlacementHandler {
         }
 
         broadcast.accept(new PlacedObjectSync(result.object()));
+    }
+
+    public void handleLight(
+        Connection connection,
+        LightCampfireRequest request,
+        List<CampfireUpdated> extinguished
+    ) {
+        PlacementKey key = request.key();
+
+        CombatPlayer player = activePlayer(connection, key);
+
+        if (player == null) {
+            return;
+        }
+
+        Inventory inventory = inventories.get(connection.getID());
+
+        PlacementResult status = service.tryLightCampfire(
+            actorsFor(player),
+            inventory,
+            request.selectedSlot(),
+            request.objectId(),
+            key
+        );
+
+        if (!status.isValid()) {
+            connection.sendTCP(
+                new PlacementRejected(key, status)
+            );
+
+            return;
+        }
+
+        if (request.objectId() == LightCampfireRequest.GENERATED) {
+            extinguished.removeIf(
+                fire -> fire.tileX == key.tileX()
+                    && fire.tileY == key.tileY()
+            );
+
+            broadcast.accept(
+                new CampfireUpdated(
+                    key.tileX(),
+                    key.tileY(),
+                    1
+                )
+            );
+        } else {
+            broadcast.accept(
+                new PlacedObjectSync(
+                    service.get(key)
+                )
+            );
+        }
+
+        syncInventory.accept(connection, inventory);
     }
 
     public boolean handleHit(
