@@ -889,7 +889,7 @@ public class Main extends ApplicationAdapter {
         );
 
         PlacedObject target = worldObjectRenderer.findStructureAt(
-            placements.values(),
+            placements,
             mouseWorld.x,
             mouseWorld.y,
             object -> (object.type() != ItemType.CAMPFIRE
@@ -918,7 +918,7 @@ public class Main extends ApplicationAdapter {
         Preview preview
     ) {
         PlacedObject target = worldObjectRenderer.findStructureAt(
-            placements.values(),
+            placements,
             mouseWorld.x,
             mouseWorld.y,
             object -> object.type() == ItemType.FENCE_GATE
@@ -1100,9 +1100,23 @@ public class Main extends ApplicationAdapter {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         tileRenderer.render(batch, chunks, camera);
-        worldObjectRenderer.render(batch, chunks, placements.values(), camera, player, otherPlayers.values(), mobs.values(), mobRenderer);
+        worldObjectRenderer.render(
+            batch,
+            chunks,
+            placements,
+            camera,
+            player,
+            otherPlayers.values(),
+            mobs.values(),
+            mobRenderer
+        );
         worldObjectRenderer.renderImpacts(batch, Gdx.graphics.getDeltaTime());
-        worldObjectRenderer.renderPlacementPreview(batch, preview, currentWeather);
+        worldObjectRenderer.renderPlacementPreview(
+            batch,
+            preview,
+            currentWeather,
+            placements
+        );
         batch.end();
 
         // Weather

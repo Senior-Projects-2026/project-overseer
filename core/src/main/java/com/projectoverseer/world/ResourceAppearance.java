@@ -5,6 +5,7 @@ import com.projectoverseer.shared.placement.PlacementKey;
 import com.projectoverseer.shared.world.WorldResource;
 import com.projectoverseer.shared.placement.PlacedObject;
 import com.projectoverseer.shared.placement.PlacementAnchor;
+import com.projectoverseer.shared.placement.PlacementMap;
 
 /** Client-only sprite sizes and anchors; resource occupancy remains one tile. */
 final class ResourceAppearance {
@@ -17,8 +18,13 @@ final class ResourceAppearance {
     );
 
     static final SpriteCrop WALL_Y = new SpriteCrop(
-        896, 0, 256, 2048
+        512, 0, 1024, 2048
     );
+
+    private static final float WALL_WIDTH =
+        (float) TileRenderer.TILE_SIZE
+            * WALL_Y.width()
+            / WALL_Y.height();
 
     static int rockVariant(int tileX, int tileY) {
         long value = ((long) tileX << 32) | (tileY & 0xffffffffL);
@@ -97,16 +103,15 @@ final class ResourceAppearance {
 
     private static Placement stoneWall(PlacementKey key) {
         float size = TileRenderer.TILE_SIZE;
+
         float x = key.tileX() * size;
         float y = key.tileY() * size;
 
         if (key.anchor() == PlacementAnchor.EDGE_Y) {
-            float width = size * WALL_Y.width() / WALL_Y.height();
-
             return new Placement(
-                x - width / 2f,
+                x - WALL_WIDTH / 2f,
                 y,
-                width,
+                WALL_WIDTH,
                 size,
                 y + size / 2f
             );
@@ -166,11 +171,95 @@ final class ResourceAppearance {
         float y,
         float width,
         float height,
-        float groundY
+        float groundY,
+        float leftCap,
+        float rightCap
     ) {
+        Placement(
+            float x,
+            float y,
+            float width,
+            float height,
+            float groundY
+        ) {
+            this(x, y, width, height, groundY, 0f, 0f);
+        }
+
+        Placement withCorners(
+            ItemType type,
+            PlacementKey key,
+            PlacementMap map
+        ) {
+            if (type != ItemType.STONE_WALL
+                || key.anchor() != PlacementAnchor.EDGE_X) {
+                return this;
+            }
+
+            int tx = key.tileX();
+            int ty = key.tileY();
+
+            float left = capWidth(map, tx, ty, tx - 1);
+            float right = capWidth(map, tx + 1, ty, tx + 1);
+
+            if (left == 0f && right == 0f) {
+                return this;
+            }
+
+            return new Placement(
+                x - left,
+                y,
+                width + left + right,
+                height,
+                groundY,
+                left,
+                right
+            );
+        }
+
+        private static float capWidth(
+            PlacementMap map,
+            int x,
+            int y,
+            int neighborX
+        ) {
+            PlacementKey neighbor = new PlacementKey(
+                neighborX,
+                y,
+                PlacementAnchor.EDGE_X
+            );
+
+            if (map.get(neighbor) != null) {
+                return 0f;
+            }
+
+            return verticalWall(map, x, y)
+                || verticalWall(map, x, y - 1)
+                ? WALL_WIDTH / 2f
+                : 0f;
+        }
+
+        private static boolean verticalWall(
+            PlacementMap map,
+            int x,
+            int y
+        ) {
+            PlacedObject wall = map.get(
+                new PlacementKey(
+                    x,
+                    y,
+                    PlacementAnchor.EDGE_Y
+                )
+            );
+
+            return wall != null
+                && wall.type() == ItemType.STONE_WALL;
+        }
+
         boolean intersects(VisibleTileBounds view) {
-            return x < view.right() && x + width > view.left()
-                && y < view.top() && y + height > view.bottom();
+            return x < view.right()
+                && x + width > view.left()
+                && y < view.top()
+                && y + height > view.bottom();
         }
     }
 }

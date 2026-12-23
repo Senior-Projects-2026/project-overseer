@@ -26,6 +26,7 @@ import com.projectoverseer.shared.placement.PlacedObject;
 import com.projectoverseer.gameplay.PlacementPreviewController.Preview;
 import com.projectoverseer.shared.placement.PlacementKey;
 import com.projectoverseer.shared.world.WeatherType;
+import com.projectoverseer.shared.placement.PlacementMap;
 
 
 /** Draws resources, players, and mobs in a common back-to-front ground-Y order. */
@@ -176,8 +177,9 @@ public final class WorldObjectRenderer implements Disposable {
     public void renderPlacementPreview(
         SpriteBatch batch,
         Preview preview,
-        WeatherType weather
-    ) {
+        WeatherType weather,
+        PlacementMap structures
+    ){
         if (preview == null) {
             return;
         }
@@ -190,6 +192,10 @@ public final class WorldObjectRenderer implements Disposable {
             ResourceAppearance.placement(
                 preview.type(),
                 key
+            ).withCorners(
+                preview.type(),
+                key,
+                structures
             );
 
         TextureRegion region = placementTextures.previewRegion(
@@ -226,12 +232,11 @@ public final class WorldObjectRenderer implements Disposable {
                 0.72f
             );
 
-            batch.draw(
+            drawSprite(
+                batch,
                 region,
-                sprite.x(),
-                sprite.y(),
-                sprite.width(),
-                sprite.height()
+                sprite,
+                sprite.x()
             );
         } finally {
             batch.setPackedColor(previousColor);
@@ -521,12 +526,17 @@ public final class WorldObjectRenderer implements Disposable {
     }
 
     private void addStructures(
-        Iterable<PlacedObject> structures,
+        PlacementMap structures,
         VisibleTileBounds view
     ) {
-        for (PlacedObject object : structures) {
+        for (PlacedObject object : structures.values()) {
             ResourceAppearance.Placement p =
-                ResourceAppearance.placement(object);
+                ResourceAppearance.placement(object)
+                    .withCorners(
+                        object.type(),
+                        object.key(),
+                        structures
+                    );
 
             if (!p.intersects(view)) {
                 continue;
@@ -536,6 +546,63 @@ public final class WorldObjectRenderer implements Disposable {
                 p,
                 placementTextures.region(object, animationTime),
                 0f
+            );
+        }
+    }
+
+    private static void drawSprite(
+        SpriteBatch batch,
+        TextureRegion region,
+        ResourceAppearance.Placement p,
+        float x
+    ) {
+        float left = p.leftCap();
+        float right = p.rightCap();
+
+        float width = p.width() - left - right;
+
+        batch.draw(
+            region,
+            x + left,
+            p.y(),
+            width,
+            p.height()
+        );
+
+        if (left == 0f && right == 0f) {
+            return;
+        }
+
+        float u = region.getU();
+        float u2 = region.getU2();
+
+        float scale = (u2 - u) / width;
+
+        if (left > 0f) {
+            batch.draw(
+                region.getTexture(),
+                x,
+                p.y(),
+                left,
+                p.height(),
+                u2 - left * scale,
+                region.getV2(),
+                u2,
+                region.getV()
+            );
+        }
+
+        if (right > 0f) {
+            batch.draw(
+                region.getTexture(),
+                x + left + width,
+                p.y(),
+                right,
+                p.height(),
+                u,
+                region.getV2(),
+                u + right * scale,
+                region.getV()
             );
         }
     }
@@ -559,7 +626,7 @@ public final class WorldObjectRenderer implements Disposable {
     public void render(
         SpriteBatch batch,
         Iterable<Chunk> chunks,
-        Iterable<PlacedObject> structures,
+        PlacementMap structures,
         OrthographicCamera camera,
         Player localPlayer,
         Iterable<Player> otherPlayers,
@@ -613,12 +680,12 @@ public final class WorldObjectRenderer implements Disposable {
                 mobRenderer.renderOne(batch, entry.mob());
             } else {
                 ResourceAppearance.Placement p = entry.placement();
-                batch.draw(
+
+                drawSprite(
+                    batch,
                     entry.region(),
-                    entry.x(),
-                    p.y(),
-                    p.width(),
-                    p.height()
+                    p,
+                    entry.x()
                 );
             }
         }
@@ -630,7 +697,7 @@ public final class WorldObjectRenderer implements Disposable {
     }
 
     public PlacedObject findStructureAt(
-        Iterable<PlacedObject> structures,
+        PlacementMap structures,
         float worldX,
         float worldY,
         Predicate<PlacedObject> selectable
@@ -638,13 +705,18 @@ public final class WorldObjectRenderer implements Disposable {
         PlacedObject selected = null;
         ResourceAppearance.Placement best = null;
 
-        for (PlacedObject object : structures) {
+        for (PlacedObject object : structures.values()) {
             if (!selectable.test(object)) {
                 continue;
             }
 
             ResourceAppearance.Placement p =
-                ResourceAppearance.placement(object);
+                ResourceAppearance.placement(object)
+                    .withCorners(
+                        object.type(),
+                        object.key(),
+                        structures
+                    );
 
             if (worldX < p.x()
                 || worldX > p.x() + p.width()

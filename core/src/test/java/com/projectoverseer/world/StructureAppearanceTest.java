@@ -95,7 +95,7 @@ public class StructureAppearanceTest {
             0f
         );
 
-        assertEquals(4f, vertical.width(), 0f);
+        assertEquals(16f, vertical.width(), 0f);
 
         assertEquals(
             0f,
