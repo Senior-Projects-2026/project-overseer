@@ -5,6 +5,7 @@ import com.projectoverseer.gameplay.ItemStack;
 import com.projectoverseer.shared.items.ItemType;
 import com.projectoverseer.shared.placement.PlacementKey.Bounds;
 import com.projectoverseer.shared.world.Chunk;
+import com.projectoverseer.shared.world.TileType;
 
 import static com.projectoverseer.shared.placement.PlacementAnchor.*;
 import static com.projectoverseer.shared.placement.PlacementResult.*;
@@ -96,59 +97,65 @@ public final class PlacementRules {
             ? VALID
             : INVALID_ANCHOR;
     }
-
     private PlacementResult checkFootprint(PlacementKey key) {
         int x = key.tileX();
         int y = key.tileY();
 
-        if (key.anchor() != TILE && placements.get(key) != null) {
+        PlacementAnchor anchor = key.anchor();
+
+        if (placements.get(key) != null) {
             return OCCUPIED;
         }
 
-        PlacementResult primary = checkCell(x, y);
-
-        if (!primary.isValid()) {
-            return primary;
+        if ((anchor == EDGE_X && y == Integer.MIN_VALUE)
+            || (anchor == EDGE_Y && x == Integer.MIN_VALUE)) {
+            return INVALID_POSITION;
         }
 
-        return switch (key.anchor()) {
-            case EDGE_X -> y == Integer.MIN_VALUE
-                ? INVALID_POSITION
-                : checkCell(x, y - 1);
+        int cellCount = anchor == TILE ? 1 : 2;
+        boolean hasLand = false;
 
-            case EDGE_Y -> x == Integer.MIN_VALUE
-                ? INVALID_POSITION
-                : checkCell(x - 1, y);
+        for (int side = 0; side < cellCount; side++) {
+            int tx = anchor == EDGE_Y ? x - side : x;
+            int ty = anchor == EDGE_X ? y - side : y;
 
-            case TILE -> checkBorders(x, y);
-        };
-    }
+            if (anchor != TILE
+                && placements.get(new PlacementKey(tx, ty, TILE)) != null) {
+                return OCCUPIED;
+            }
 
-    private PlacementResult checkCell(int x, int y) {
-        if (placements.get(new PlacementKey(x, y, TILE)) != null) {
-            return OCCUPIED;
+            Chunk chunk = chunks.atTile(tx, ty);
+
+            if (chunk == null
+                || chunk.getChunkX() != Chunk.chunkCoordinate(tx)
+                || chunk.getChunkY() != Chunk.chunkCoordinate(ty)) {
+                return CHUNK_UNAVAILABLE;
+            }
+
+            int localX = Chunk.localCoordinate(tx);
+            int localY = Chunk.localCoordinate(ty);
+
+            TileType terrain = chunk.getTile(localX, localY);
+
+            if (terrain.isWalkable()) {
+                hasLand = true;
+            } else if (terrain != TileType.WATER || anchor == TILE) {
+                return INVALID_TERRAIN;
+            }
+
+            if (chunk.getResource(localX, localY) != null) {
+                return RESOURCE_OCCUPIED;
+            }
         }
 
-        Chunk chunk = chunks.atTile(x, y);
-
-        if (chunk == null
-            || chunk.getChunkX() != Chunk.chunkCoordinate(x)
-            || chunk.getChunkY() != Chunk.chunkCoordinate(y)) {
-            return CHUNK_UNAVAILABLE;
-        }
-
-        int localX = Chunk.localCoordinate(x);
-        int localY = Chunk.localCoordinate(y);
-
-        if (!chunk.getTile(localX, localY).isWalkable()) {
+        if (!hasLand) {
             return INVALID_TERRAIN;
         }
 
-        return chunk.getResource(localX, localY) == null
-            ? VALID
-            : RESOURCE_OCCUPIED;
+        return anchor == TILE
+            ? checkBorders(x, y)
+            : VALID;
     }
-
     private PlacementResult checkBorders(int x, int y) {
         if (x == Integer.MAX_VALUE || y == Integer.MAX_VALUE) {
             return INVALID_POSITION;

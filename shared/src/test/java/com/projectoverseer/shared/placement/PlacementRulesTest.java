@@ -257,7 +257,7 @@ public class PlacementRulesTest {
     }
 
     @Test
-    public void horizontalFenceRequiresBothChunksAndBothBanks() {
+    public void horizontalFenceRequiresBothChunksAndAtLeastOneLandTile() {
         Chunk south = new Chunk(0, -1, TileType.WATER);
 
         PlacementRules seam = new PlacementRules(
@@ -283,6 +283,15 @@ public class PlacementRulesTest {
                 actors, inventory, 0, WOODEN_FENCE, edge
             )
         );
+
+        assertEquals(
+            VALID,
+            seam.validate(
+                actors, inventory, 0, WOODEN_FENCE, edge
+            )
+        );
+
+        home.setTile(1, 0, TileType.WATER);
 
         assertEquals(
             INVALID_TERRAIN,

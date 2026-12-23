@@ -13,6 +13,7 @@ import com.badlogic.gdx.scenes.scene2d.Touchable;
 import com.badlogic.gdx.scenes.scene2d.ui.Image;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
 import com.badlogic.gdx.scenes.scene2d.ui.Table;
+import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.scenes.scene2d.utils.TextureRegionDrawable;
 import com.badlogic.gdx.utils.Disposable;
 import com.projectoverseer.ItemIconRegistry;
@@ -284,7 +285,7 @@ public final class InventoryMenu extends InputListener implements Disposable {
         float x = event.getStageX();
         float y = event.getStageY();
 
-        preview.setPosition(x + 6, y + 6);
+        preview.setPosition(x, y, Align.center);
 
         Actor hit = stage.hit(x, y, true);
 

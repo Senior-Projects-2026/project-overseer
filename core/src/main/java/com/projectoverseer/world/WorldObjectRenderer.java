@@ -30,6 +30,13 @@ import com.projectoverseer.shared.world.WeatherType;
 
 /** Draws resources, players, and mobs in a common back-to-front ground-Y order. */
 public final class WorldObjectRenderer implements Disposable {
+
+    private static final Comparator<DrawEntry> DRAW_ORDER =
+        Comparator.comparingDouble(DrawEntry::groundY)
+            .reversed()
+            .thenComparingInt(entry -> entry.mob() != null ? 0 : 1)
+            .thenComparingDouble(DrawEntry::x);
+
     private final List<Texture> textures = new ArrayList<>();
     private final List<DrawEntry> entries = new ArrayList<>();
 
@@ -246,6 +253,19 @@ public final class WorldObjectRenderer implements Disposable {
 
     private static TextureRegion crop(
         Texture texture,
+        ResourceAppearance.SpriteCrop area
+    ) {
+        return crop(
+            texture,
+            area.x(),
+            area.y(),
+            area.width(),
+            area.height()
+        );
+    }
+
+    private static TextureRegion crop(
+        Texture texture,
         int x,
         int y,
         int width,
@@ -355,10 +375,10 @@ public final class WorldObjectRenderer implements Disposable {
                 crop(texture, 922, 72, 204, 1976);
 
             case Assets.WORLD_STONE_WALL_X ->
-                crop(texture, 165, 512, 1712, 1024);
+                crop(texture, ResourceAppearance.WALL_X);
 
             case Assets.WORLD_STONE_WALL_Y ->
-                crop(texture, 528, 0, 992, 2048);
+                crop(texture, ResourceAppearance.WALL_Y);
 
             case Assets.WORLD_GATE_X_CLOSED, Assets.WORLD_GATE_X_OPEN ->
                 crop(texture, 176, 420, 1696, 1260);
@@ -573,11 +593,9 @@ public final class WorldObjectRenderer implements Disposable {
                     continue;
                 }
 
-                float feetY = mob.y - MobRenderer.SIZE / 2f;
-
                 entries.add(new DrawEntry(
-                    feetY,
-                    mob.x - MobRenderer.SIZE / 2f,
+                    mob.y,
+                    mob.x,
                     null,
                     null,
                     null,
@@ -586,11 +604,7 @@ public final class WorldObjectRenderer implements Disposable {
             }
         }
 
-        entries.sort(
-            Comparator.comparingDouble(DrawEntry::groundY)
-                .reversed()
-                .thenComparingDouble(DrawEntry::x)
-        );
+        entries.sort(DRAW_ORDER);
 
         for (DrawEntry entry : entries) {
             if (entry.player() != null) {

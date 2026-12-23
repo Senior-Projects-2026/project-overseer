@@ -10,6 +10,16 @@ import com.projectoverseer.shared.placement.PlacementAnchor;
 final class ResourceAppearance {
     private ResourceAppearance() {}
 
+    record SpriteCrop(int x, int y, int width, int height) {}
+
+    static final SpriteCrop WALL_X = new SpriteCrop(
+        165, 512, 1712, 1024
+    );
+
+    static final SpriteCrop WALL_Y = new SpriteCrop(
+        896, 0, 256, 2048
+    );
+
     static int rockVariant(int tileX, int tileY) {
         long value = ((long) tileX << 32) | (tileY & 0xffffffffL);
         value ^= value >>> 33;
@@ -74,7 +84,7 @@ final class ResourceAppearance {
 
         return switch (type) {
             case WOODEN_FENCE, FENCE_GATE -> onEdge(key, 18f);
-            case STONE_WALL -> onEdge(key, 26f);
+            case STONE_WALL -> stoneWall(key);
             case FURNACE -> onTile(x, y, 28f, 40f, 16f);
             case TORCH -> onTile(x, y, 8f, 32f, 4f);
             case CAMPFIRE -> campfire(x, y);
@@ -83,6 +93,34 @@ final class ResourceAppearance {
                 "Unsupported structure: " + type
             );
         };
+    }
+
+    private static Placement stoneWall(PlacementKey key) {
+        float size = TileRenderer.TILE_SIZE;
+        float x = key.tileX() * size;
+        float y = key.tileY() * size;
+
+        if (key.anchor() == PlacementAnchor.EDGE_Y) {
+            float width = size * WALL_Y.width() / WALL_Y.height();
+
+            return new Placement(
+                x - width / 2f,
+                y,
+                width,
+                size,
+                y + size / 2f
+            );
+        }
+
+        float height = size * WALL_X.height() / WALL_X.width();
+
+        return new Placement(
+            x,
+            (float) key.bounds().y(),
+            size,
+            height,
+            y
+        );
     }
 
     private static Placement onEdge(

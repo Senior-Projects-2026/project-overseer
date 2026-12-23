@@ -80,11 +80,30 @@ public class StructureAppearanceTest {
             0f
         );
 
+        var horizontal = placement(STONE_WALL, x);
+        var vertical = placement(STONE_WALL, y);
+
         assertEquals(
-            64f,
-            placement(STONE_WALL, y).height(),
+            TileRenderer.TILE_SIZE,
+            horizontal.width(),
             0f
         );
+
+        assertEquals(
+            TileRenderer.TILE_SIZE,
+            vertical.height(),
+            0f
+        );
+
+        assertEquals(4f, vertical.width(), 0f);
+
+        assertEquals(
+            0f,
+            vertical.x() + vertical.width() / 2f,
+            0f
+        );
+
+        assertEquals(0f, vertical.y(), 0f);
     }
 
     @Test

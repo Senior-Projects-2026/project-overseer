@@ -10,6 +10,7 @@ import static com.projectoverseer.shared.world.ResourceGatheringRules.TILE_SIZE;
 public final class WorldCollision {
 
     private static final int MAX_UPDATE_DISTANCE = 2 * TILE_SIZE;
+    private static final int MAX_SLIDE_DISTANCE = TILE_SIZE / 2;
 
     @FunctionalInterface
     public interface Terrain {
@@ -61,7 +62,35 @@ public final class WorldCollision {
             return false;
         }
 
-        int steps = Math.max(1, (int) Math.ceil(distance));
+        if (clearSegment(x, y, nextX, nextY)) {
+            return true;
+        }
+
+        if (dx == 0
+            || dy == 0
+            || Math.abs(dx) + Math.abs(dy) > MAX_SLIDE_DISTANCE) {
+            return false;
+        }
+
+        return (clearSegment(x, y, nextX, y)
+            && clearSegment(nextX, y, nextX, nextY))
+            || (clearSegment(x, y, x, nextY)
+            && clearSegment(x, nextY, nextX, nextY));
+    }
+
+    private boolean clearSegment(
+        double x,
+        double y,
+        double nextX,
+        double nextY
+    ) {
+        double dx = nextX - x;
+        double dy = nextY - y;
+
+        int steps = Math.max(
+            1,
+            (int) Math.ceil(Math.hypot(dx, dy))
+        );
 
         for (int i = 1; i <= steps; i++) {
             double px = x + dx * i / steps;
