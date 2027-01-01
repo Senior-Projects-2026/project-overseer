@@ -81,7 +81,9 @@ import com.projectoverseer.server.ai.fauna.PassiveFaunaSystem;
 import com.projectoverseer.server.weather.WeatherSystem;
 
 
-/** Launches the server application. */
+/**
+ * Launches the server application.
+ */
 public class ServerLauncher {
     private static final Queue<Runnable> gameTasks = new ConcurrentLinkedQueue<>();
 
@@ -1106,7 +1108,8 @@ public class ServerLauncher {
     }
 
     private static void updateMobSpawning(float delta, boolean isNight) {
-        // Despawn idle/wandering mobs far from all players
+        // Despawn idle/wandering mobs far from all players without counting them as kills
+        boolean despawnedAny = false;
         for (AiEntity entity : aiSystem.getEntities()) {
             if (!entity.canAcquireTarget()) continue;
             boolean nearAny = false;
@@ -1120,6 +1123,12 @@ public class ServerLauncher {
             }
             if (!nearAny) {
                 entity.setHealth(0f);
+                despawnedAny = true;
+            }
+        }
+        if (despawnedAny) {
+            for (AiEntity despawned : aiSystem.removeDead()) {
+                combatSystem.remove(despawned.combatId());
             }
         }
 
