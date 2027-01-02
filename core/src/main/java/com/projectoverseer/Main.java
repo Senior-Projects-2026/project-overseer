@@ -50,6 +50,7 @@ import com.projectoverseer.shared.Network.Ping;
 import com.projectoverseer.shared.Network.PlayerHealth;
 import com.projectoverseer.shared.Network.PlayerHunger;
 import com.projectoverseer.shared.Network.PlayerLeft;
+import com.projectoverseer.shared.Network.PlayerNameSync;
 import com.projectoverseer.shared.Network.PlayerPosition;
 import com.projectoverseer.shared.Network.PositionUpdate;
 import com.projectoverseer.shared.Network.PunchCampfire;
@@ -67,6 +68,7 @@ import com.projectoverseer.shared.world.*;
 import com.projectoverseer.shared.world.generation.WorldGenerator;
 import com.projectoverseer.ui.CraftingMenu;
 import com.projectoverseer.ui.GameHUD;
+import com.projectoverseer.ui.EntityNameRenderer;
 import com.projectoverseer.ui.MainMenu;
 import com.projectoverseer.ui.RespawnScreen;
 import com.projectoverseer.world.TileRenderer;
@@ -110,12 +112,15 @@ public class Main extends ApplicationAdapter {
 
     private Player player;
     private final Map<Integer, Player> otherPlayers = new HashMap<>();
+    private final Map<Integer, String> playerNames = new HashMap<>();
     private final Map<String, Fauna> faunaEntities = new HashMap<>();
     private final Map<Integer, Long> movementRevisions = new HashMap<>();
     private final Map<String, MobSnapshot> mobs = new HashMap<>();
     private TileRenderer tileRenderer;
     private WorldObjectRenderer worldObjectRenderer;
     private MobRenderer mobRenderer;
+    private EntityNameRenderer entityNameRenderer;
+    private String localPlayerName = "Player";
 
     private ChunkManager chunkManager;
     private static final int CHUNK_LOAD_RADIUS = ClientConfig.getInt("world.chunk.load.radius", 2);
@@ -155,6 +160,7 @@ public class Main extends ApplicationAdapter {
         tileRenderer = new TileRenderer();
         worldObjectRenderer = new WorldObjectRenderer();
         mobRenderer = new MobRenderer();
+        entityNameRenderer = new EntityNameRenderer();
         chunks = List.of();
         dayNightRenderer = new DayNightRenderer();
         weatherRenderer = new WeatherRenderer();
@@ -260,7 +266,12 @@ public class Main extends ApplicationAdapter {
                     Gdx.app.postRunnable(() -> {
                         Player removed = otherPlayers.remove(leftId);
                         movementRevisions.remove(leftId);
+                        playerNames.remove(leftId);
                         if (removed != null) removed.dispose();
+                    });
+                } else if (object instanceof PlayerNameSync sync) {
+                    Gdx.app.postRunnable(() -> {
+                        playerNames.put(sync.playerId, sync.playerName);
                     });
                 } else if (object instanceof MobSync sync) {
                     if (sync.mobs != null) {
@@ -536,6 +547,7 @@ public class Main extends ApplicationAdapter {
             return;
         }
         String selectedName = menu.getPlayerName();
+        localPlayerName = selectedName;
 
         if (!PlayerName.isValid(selectedName)) {
             menu.show("Please enter a valid player name.");
@@ -746,6 +758,7 @@ public class Main extends ApplicationAdapter {
 
         int selectedSlot = player.getInventory().getSelectedSlot();
 
+        // FIXME : when hunger bar is full food request shouldnt go thru
         client.sendTCP(new ConsumeItemRequest(selectedSlot));
     }
 
@@ -861,6 +874,9 @@ public class Main extends ApplicationAdapter {
         }
         worldObjectRenderer.render(batch, chunks, camera, player, otherPlayers.values(), mobs.values(), mobRenderer);
         worldObjectRenderer.renderImpacts(batch, Gdx.graphics.getDeltaTime());
+
+        entityNameRenderer.render(batch, camera, localPlayerName, player, otherPlayers, playerNames, mobs, faunaEntities);
+
         batch.end();
 
         // Weather
@@ -1015,6 +1031,7 @@ public class Main extends ApplicationAdapter {
         if (tileRenderer != null) tileRenderer.dispose();
         if (worldObjectRenderer != null) worldObjectRenderer.dispose();
         if (mobRenderer != null) mobRenderer.dispose();
+        if (entityNameRenderer != null) entityNameRenderer.dispose();
         if (dayNightRenderer != null) dayNightRenderer.dispose();
         if (craftingMenu != null) craftingMenu.dispose();
         if (chatUI != null) chatUI.dispose();

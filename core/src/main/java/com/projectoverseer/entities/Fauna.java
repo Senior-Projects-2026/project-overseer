@@ -116,6 +116,14 @@ public class Fauna {
         return y;
     }
 
+    public String getType() {
+        return type;
+    }
+
+    public float getX() {
+        return x;
+    }
+
     /**
      * Disposes all shared spritesheet textures.
      * Must be called when the client shuts down.

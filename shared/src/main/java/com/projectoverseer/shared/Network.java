@@ -49,6 +49,7 @@ public class Network {
         kryo.register(PositionUpdate.class);
         kryo.register(PlayerPosition.class);
         kryo.register(PlayerLeft.class);
+        kryo.register(PlayerNameSync.class);
         kryo.register(TimeSync.class);
         kryo.register(GameEnd.class);
 
@@ -196,6 +197,18 @@ public class Network {
         public int playerId;
         public PlayerLeft() {}
         public PlayerLeft(int playerId) { this.playerId = playerId; }
+    }
+
+    public static class PlayerNameSync {
+        public int playerId;
+        public String playerName;
+
+        public PlayerNameSync() {}
+
+        public PlayerNameSync(int playerId, String playerName) {
+            this.playerId = playerId;
+            this.playerName = playerName;
+        }
     }
 
     /** One server-authoritative hostile-mob state in a complete {@link MobSync} snapshot. */

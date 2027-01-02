@@ -236,6 +236,7 @@ public class ServerLauncher {
                         }
 
                         String playerName = result.playerName();
+                        syncPlayerNames(connection, playerId, playerName);
 
                         if (!gameStarted) {
                             gameStarted = true;
@@ -839,6 +840,33 @@ public class ServerLauncher {
                         );
                     }
                 });
+            }
+
+            private void syncPlayerNames(Connection connection, int playerId, String playerName) {
+                // Send existing player names to the newly joined client.
+                for (Connection recipient : server.getConnections()) {
+                    if (recipient.getID() == playerId ||
+                        !playerAdmission.isRegistered(recipient.getID())) {
+                        continue;
+                    }
+
+                    String existingName = playerAdmission.getName(recipient.getID());
+
+                    connection.sendTCP(
+                        new Network.PlayerNameSync(recipient.getID(), existingName)
+                    );
+                }
+
+                // Broadcast the new player's name to everyone else.
+                Network.PlayerNameSync nameSync =
+                    new Network.PlayerNameSync(playerId, playerName);
+
+                for (Connection recipient : server.getConnections()) {
+                    if (recipient.getID() != playerId &&
+                        playerAdmission.isRegistered(recipient.getID())) {
+                        recipient.sendTCP(nameSync);
+                    }
+                }
             }
 
             @Override
