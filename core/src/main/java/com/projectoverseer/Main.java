@@ -67,6 +67,7 @@ import com.projectoverseer.shared.Network.Welcome;
 import com.projectoverseer.shared.world.*;
 import com.projectoverseer.shared.world.generation.WorldGenerator;
 import com.projectoverseer.ui.CraftingMenu;
+import com.projectoverseer.ui.EntityHealthBarRenderer;
 import com.projectoverseer.ui.GameHUD;
 import com.projectoverseer.ui.EntityNameRenderer;
 import com.projectoverseer.ui.MainMenu;
@@ -120,6 +121,7 @@ public class Main extends ApplicationAdapter {
     private WorldObjectRenderer worldObjectRenderer;
     private MobRenderer mobRenderer;
     private EntityNameRenderer entityNameRenderer;
+    private EntityHealthBarRenderer healthBarRenderer;    
     private String localPlayerName = "Player";
 
     private ChunkManager chunkManager;
@@ -161,6 +163,7 @@ public class Main extends ApplicationAdapter {
         worldObjectRenderer = new WorldObjectRenderer();
         mobRenderer = new MobRenderer();
         entityNameRenderer = new EntityNameRenderer();
+        healthBarRenderer = new EntityHealthBarRenderer();
         chunks = List.of();
         dayNightRenderer = new DayNightRenderer();
         weatherRenderer = new WeatherRenderer();
@@ -352,7 +355,16 @@ public class Main extends ApplicationAdapter {
                     });
                 } else if (object instanceof PlayerHealth health) {
                     Gdx.app.postRunnable(() -> {
-                        if (health.playerId != playerId || !isConnected) return;
+                        if (health.playerId != playerId) {
+                            Player other = otherPlayers.get(health.playerId);
+
+                            if (other != null) {
+                                other.getStats().setHealth((int) Math.ceil(health.health));
+                            }
+                            return;
+                        }
+
+                        if (!isConnected) return;
                         int previousHealth = player.getStats().getHealth();
                         player.getStats().setHealth((int) Math.ceil(health.health));
                         if (player.getStats().getHealth() < previousHealth) {
@@ -399,26 +411,33 @@ public class Main extends ApplicationAdapter {
                         }
                         attacker.triggerAttack(attack.itemId);
                     });
-                }else if (object instanceof FaunaSpawned spawned) {
+                } else if (object instanceof FaunaSpawned spawned) {
                     Gdx.app.postRunnable(() -> {
-                        Fauna old = faunaEntities.put(
+                        Fauna fauna = new Fauna(
                             spawned.id,
-                            new Fauna(spawned.id, spawned.type, spawned.x, spawned.y, spawned.direction)
+                            spawned.type,
+                            spawned.x,
+                            spawned.y,
+                            spawned.direction
                         );
+
+                        fauna.setHealth(spawned.health, spawned.maxHealth);
+                        faunaEntities.put(spawned.id, fauna);
                     });
                 } else if (object instanceof FaunaPosition pos) {
                     Gdx.app.postRunnable(() -> {
                         Fauna fauna = faunaEntities.get(pos.id);
+
                         if (fauna != null) {
                             fauna.setNetworkState(pos.x, pos.y, pos.direction, pos.moving);
+                            fauna.setHealth(pos.health, pos.maxHealth);
                         }
                     });
                 } else if (object instanceof FaunaRemoved removed) {
                     Gdx.app.postRunnable(() -> {
                         faunaEntities.remove(removed.id);
                     });
-                }
-                else if (object instanceof InventorySync sync) {
+                } else if (object instanceof InventorySync sync) {
 
                     if (sync.itemIds == null
                         || sync.quantities == null
@@ -876,12 +895,13 @@ public class Main extends ApplicationAdapter {
         worldObjectRenderer.renderImpacts(batch, Gdx.graphics.getDeltaTime());
 
         entityNameRenderer.render(batch, camera, localPlayerName, player, otherPlayers, playerNames, mobs, faunaEntities);
-
+        
         batch.end();
-
+        
         // Weather
         weatherRenderer.update(currentWeather, Gdx.graphics.getDeltaTime());
         weatherRenderer.render(camera, batch, isNight);
+        healthBarRenderer.render( camera, otherPlayers.values(), faunaEntities.values(), mobs.values());
 
         hud.render(
             Gdx.graphics.getDeltaTime(),
@@ -1032,6 +1052,7 @@ public class Main extends ApplicationAdapter {
         if (worldObjectRenderer != null) worldObjectRenderer.dispose();
         if (mobRenderer != null) mobRenderer.dispose();
         if (entityNameRenderer != null) entityNameRenderer.dispose();
+        if (healthBarRenderer != null) healthBarRenderer.dispose();
         if (dayNightRenderer != null) dayNightRenderer.dispose();
         if (craftingMenu != null) craftingMenu.dispose();
         if (chatUI != null) chatUI.dispose();
@@ -1048,15 +1069,19 @@ public class Main extends ApplicationAdapter {
 
     private void applyMobSync(MobSync sync) {
         Set<String> activeIds = new HashSet<>();
+
         for (MobSnapshot mob : sync.mobs) {
             if (mob == null || mob.id == null || mob.id.isBlank() || mob.type == null
                 || !Float.isFinite(mob.x) || !Float.isFinite(mob.y)) {
                 continue;
             }
+
             activeIds.add(mob.id);
             mobs.put(mob.id, mob);
         }
+
         mobs.keySet().removeIf(id -> !activeIds.contains(id));
+
         if (mobRenderer != null) {
             mobRenderer.retainIds(activeIds);
         }

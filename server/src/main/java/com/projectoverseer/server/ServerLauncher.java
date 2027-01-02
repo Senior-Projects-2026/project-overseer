@@ -423,9 +423,9 @@ public class ServerLauncher {
                                 players.put(victim.playerId(), correction);
                                 server.sendToAllTCP(correction);
 
-                                if (victim.isAlive()) {
-                                    server.sendToTCP(victim.playerId(), healthPacket(victim));
-                                } else {
+                                server.sendToAllTCP(healthPacket(victim));
+
+                                if (!victim.isAlive()) {
                                     handlePlayerDeath(victim.playerId(), server);
                                 }
                             }
@@ -987,7 +987,7 @@ public class ServerLauncher {
 
         CombatPlayer combatPlayer = combatPlayers.get(playerId);
         if (combatPlayer != null) {
-            server.sendToTCP(playerId, healthPacket(combatPlayer));
+            server.sendToAllTCP(healthPacket(combatPlayer));
         }
 
         System.out.println("SERVER: Player " + playerId + " died.");
@@ -1025,7 +1025,7 @@ public class ServerLauncher {
                 if (survivalPlayer.isStarving()
                     && combatPlayer != null
                     && combatPlayer.isAlive()) {
-                    server.sendToTCP(playerId, healthPacket(combatPlayer));
+                    server.sendToAllTCP(healthPacket(combatPlayer));
                 }
             }
         }
@@ -1046,7 +1046,7 @@ public class ServerLauncher {
                     && combatPlayer != null
                     && combatPlayer.health() <= CombatRules.PLAYER_MAX_HEALTH
                     && combatPlayer.isAlive()) {
-                    server.sendToTCP(playerId, healthPacket(combatPlayer));
+                    server.sendToAllTCP(healthPacket(combatPlayer));
                 }
             }
         }
@@ -1212,6 +1212,7 @@ public class ServerLauncher {
             snapshot.x = mob.getPosition().x;
             snapshot.y = mob.getPosition().y;
             snapshot.health = mob.getHealth();
+            snapshot.maxHealth = mob.getMaxHealth();
             snapshots.add(snapshot);
         }
         MobSync sync = new MobSync();

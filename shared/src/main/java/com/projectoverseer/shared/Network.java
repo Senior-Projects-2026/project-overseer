@@ -219,6 +219,7 @@ public class Network {
         public float x;
         public float y;
         public float health;
+        public float maxHealth;
 
         public MobSnapshot() {}
     }
@@ -436,14 +437,19 @@ public class Network {
         public float x;
         public float y;
         public int direction;
+        public float health;
+        public float maxHealth;
 
         public FaunaSpawned() {}
-        public FaunaSpawned(String id, String type, float x, float y, int direction) {
+        public FaunaSpawned(String id, String type, float x, float y, int direction, float health, float maxHealth
+        ) {
             this.id = id;
             this.type = type;
             this.x = x;
             this.y = y;
             this.direction = direction;
+            this.health = health;
+            this.maxHealth = maxHealth;
         }
     }
 
@@ -453,14 +459,18 @@ public class Network {
         public float y;
         public int direction;
         public boolean moving;
+        public float health;
+        public float maxHealth;
 
         public FaunaPosition() {}
-        public FaunaPosition(String id, float x, float y, int direction, boolean moving) {
+        public FaunaPosition(String id, float x, float y, int direction, boolean moving, float health, float maxHealth) {
             this.id = id;
             this.x = x;
             this.y = y;
             this.direction = direction;
             this.moving = moving;
+            this.health = health;
+            this.maxHealth = maxHealth;
         }
     }
 

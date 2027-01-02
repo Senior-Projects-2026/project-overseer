@@ -148,15 +148,15 @@ public class PassiveFaunaSystem {
                 }
 
                 // Send updates while moving and one final update when stopping.
-                if (moving || wasMoving) {
-                    server.sendToAllUDP(new FaunaPosition(
-                        id,
-                        entity.getPosition().x,
-                        entity.getPosition().y,
-                        entity.getDirection(),
-                        moving
-                    ));
-                }
+                server.sendToAllUDP(new FaunaPosition(
+                    id,
+                    entity.getPosition().x,
+                    entity.getPosition().y,
+                    entity.getDirection(),
+                    moving,
+                    entity.getHealth(),
+                    entity.getConfig().maxHealth()
+                ));
             }
         }
     }
@@ -231,7 +231,9 @@ public class PassiveFaunaSystem {
                 entity.getSpecies().id,
                 entity.getPosition().x,
                 entity.getPosition().y,
-                entity.getDirection()
+                entity.getDirection(),
+                entity.getHealth(),
+                entity.getConfig().maxHealth()
             ));
         }
     }
@@ -344,7 +346,9 @@ public class PassiveFaunaSystem {
                 species.id,
                 worldX,
                 worldY,
-                entity.getDirection()
+                entity.getDirection(),
+                entity.getHealth(),
+                entity.getConfig().maxHealth()
             ));
 
             System.out.println(
