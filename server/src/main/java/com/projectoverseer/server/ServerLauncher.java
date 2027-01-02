@@ -236,6 +236,7 @@ public class ServerLauncher {
                         }
 
                         String playerName = result.playerName();
+                        syncPlayerNames(connection, playerId, playerName);
 
                         if (!gameStarted) {
                             gameStarted = true;
@@ -422,9 +423,9 @@ public class ServerLauncher {
                                 players.put(victim.playerId(), correction);
                                 server.sendToAllTCP(correction);
 
-                                if (victim.isAlive()) {
-                                    server.sendToTCP(victim.playerId(), healthPacket(victim));
-                                } else {
+                                server.sendToAllTCP(healthPacket(victim));
+
+                                if (!victim.isAlive()) {
                                     handlePlayerDeath(victim.playerId(), server);
                                 }
                             }
@@ -841,6 +842,33 @@ public class ServerLauncher {
                 });
             }
 
+            private void syncPlayerNames(Connection connection, int playerId, String playerName) {
+                // Send existing player names to the newly joined client.
+                for (Connection recipient : server.getConnections()) {
+                    if (recipient.getID() == playerId ||
+                        !playerAdmission.isRegistered(recipient.getID())) {
+                        continue;
+                    }
+
+                    String existingName = playerAdmission.getName(recipient.getID());
+
+                    connection.sendTCP(
+                        new Network.PlayerNameSync(recipient.getID(), existingName)
+                    );
+                }
+
+                // Broadcast the new player's name to everyone else.
+                Network.PlayerNameSync nameSync =
+                    new Network.PlayerNameSync(playerId, playerName);
+
+                for (Connection recipient : server.getConnections()) {
+                    if (recipient.getID() != playerId &&
+                        playerAdmission.isRegistered(recipient.getID())) {
+                        recipient.sendTCP(nameSync);
+                    }
+                }
+            }
+
             @Override
             public void disconnected(Connection connection) {
                 executeOnGameThread(() -> {
@@ -959,7 +987,7 @@ public class ServerLauncher {
 
         CombatPlayer combatPlayer = combatPlayers.get(playerId);
         if (combatPlayer != null) {
-            server.sendToTCP(playerId, healthPacket(combatPlayer));
+            server.sendToAllTCP(healthPacket(combatPlayer));
         }
 
         System.out.println("SERVER: Player " + playerId + " died.");
@@ -997,7 +1025,7 @@ public class ServerLauncher {
                 if (survivalPlayer.isStarving()
                     && combatPlayer != null
                     && combatPlayer.isAlive()) {
-                    server.sendToTCP(playerId, healthPacket(combatPlayer));
+                    server.sendToAllTCP(healthPacket(combatPlayer));
                 }
             }
         }
@@ -1018,7 +1046,7 @@ public class ServerLauncher {
                     && combatPlayer != null
                     && combatPlayer.health() <= CombatRules.PLAYER_MAX_HEALTH
                     && combatPlayer.isAlive()) {
-                    server.sendToTCP(playerId, healthPacket(combatPlayer));
+                    server.sendToAllTCP(healthPacket(combatPlayer));
                 }
             }
         }
@@ -1184,6 +1212,7 @@ public class ServerLauncher {
             snapshot.x = mob.getPosition().x;
             snapshot.y = mob.getPosition().y;
             snapshot.health = mob.getHealth();
+            snapshot.maxHealth = mob.getMaxHealth();
             snapshots.add(snapshot);
         }
         MobSync sync = new MobSync();

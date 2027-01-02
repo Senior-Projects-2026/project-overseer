@@ -50,6 +50,7 @@ import com.projectoverseer.shared.Network.Ping;
 import com.projectoverseer.shared.Network.PlayerHealth;
 import com.projectoverseer.shared.Network.PlayerHunger;
 import com.projectoverseer.shared.Network.PlayerLeft;
+import com.projectoverseer.shared.Network.PlayerNameSync;
 import com.projectoverseer.shared.Network.PlayerPosition;
 import com.projectoverseer.shared.Network.PositionUpdate;
 import com.projectoverseer.shared.Network.PunchCampfire;
@@ -66,7 +67,9 @@ import com.projectoverseer.shared.Network.Welcome;
 import com.projectoverseer.shared.world.*;
 import com.projectoverseer.shared.world.generation.WorldGenerator;
 import com.projectoverseer.ui.CraftingMenu;
+import com.projectoverseer.ui.EntityHealthBarRenderer;
 import com.projectoverseer.ui.GameHUD;
+import com.projectoverseer.ui.EntityNameRenderer;
 import com.projectoverseer.ui.MainMenu;
 import com.projectoverseer.ui.RespawnScreen;
 import com.projectoverseer.world.TileRenderer;
@@ -110,12 +113,16 @@ public class Main extends ApplicationAdapter {
 
     private Player player;
     private final Map<Integer, Player> otherPlayers = new HashMap<>();
+    private final Map<Integer, String> playerNames = new HashMap<>();
     private final Map<String, Fauna> faunaEntities = new HashMap<>();
     private final Map<Integer, Long> movementRevisions = new HashMap<>();
     private final Map<String, MobSnapshot> mobs = new HashMap<>();
     private TileRenderer tileRenderer;
     private WorldObjectRenderer worldObjectRenderer;
     private MobRenderer mobRenderer;
+    private EntityNameRenderer entityNameRenderer;
+    private EntityHealthBarRenderer healthBarRenderer;    
+    private String localPlayerName = "Player";
 
     private ChunkManager chunkManager;
     private static final int CHUNK_LOAD_RADIUS = ClientConfig.getInt("world.chunk.load.radius", 2);
@@ -155,6 +162,8 @@ public class Main extends ApplicationAdapter {
         tileRenderer = new TileRenderer();
         worldObjectRenderer = new WorldObjectRenderer();
         mobRenderer = new MobRenderer();
+        entityNameRenderer = new EntityNameRenderer();
+        healthBarRenderer = new EntityHealthBarRenderer();
         chunks = List.of();
         dayNightRenderer = new DayNightRenderer();
         weatherRenderer = new WeatherRenderer();
@@ -260,7 +269,12 @@ public class Main extends ApplicationAdapter {
                     Gdx.app.postRunnable(() -> {
                         Player removed = otherPlayers.remove(leftId);
                         movementRevisions.remove(leftId);
+                        playerNames.remove(leftId);
                         if (removed != null) removed.dispose();
+                    });
+                } else if (object instanceof PlayerNameSync sync) {
+                    Gdx.app.postRunnable(() -> {
+                        playerNames.put(sync.playerId, sync.playerName);
                     });
                 } else if (object instanceof MobSync sync) {
                     if (sync.mobs != null) {
@@ -341,7 +355,16 @@ public class Main extends ApplicationAdapter {
                     });
                 } else if (object instanceof PlayerHealth health) {
                     Gdx.app.postRunnable(() -> {
-                        if (health.playerId != playerId || !isConnected) return;
+                        if (health.playerId != playerId) {
+                            Player other = otherPlayers.get(health.playerId);
+
+                            if (other != null) {
+                                other.getStats().setHealth((int) Math.ceil(health.health));
+                            }
+                            return;
+                        }
+
+                        if (!isConnected) return;
                         int previousHealth = player.getStats().getHealth();
                         player.getStats().setHealth((int) Math.ceil(health.health));
                         if (player.getStats().getHealth() < previousHealth) {
@@ -388,26 +411,33 @@ public class Main extends ApplicationAdapter {
                         }
                         attacker.triggerAttack(attack.itemId);
                     });
-                }else if (object instanceof FaunaSpawned spawned) {
+                } else if (object instanceof FaunaSpawned spawned) {
                     Gdx.app.postRunnable(() -> {
-                        Fauna old = faunaEntities.put(
+                        Fauna fauna = new Fauna(
                             spawned.id,
-                            new Fauna(spawned.id, spawned.type, spawned.x, spawned.y, spawned.direction)
+                            spawned.type,
+                            spawned.x,
+                            spawned.y,
+                            spawned.direction
                         );
+
+                        fauna.setHealth(spawned.health, spawned.maxHealth);
+                        faunaEntities.put(spawned.id, fauna);
                     });
                 } else if (object instanceof FaunaPosition pos) {
                     Gdx.app.postRunnable(() -> {
                         Fauna fauna = faunaEntities.get(pos.id);
+
                         if (fauna != null) {
                             fauna.setNetworkState(pos.x, pos.y, pos.direction, pos.moving);
+                            fauna.setHealth(pos.health, pos.maxHealth);
                         }
                     });
                 } else if (object instanceof FaunaRemoved removed) {
                     Gdx.app.postRunnable(() -> {
                         faunaEntities.remove(removed.id);
                     });
-                }
-                else if (object instanceof InventorySync sync) {
+                } else if (object instanceof InventorySync sync) {
 
                     if (sync.itemIds == null
                         || sync.quantities == null
@@ -536,6 +566,7 @@ public class Main extends ApplicationAdapter {
             return;
         }
         String selectedName = menu.getPlayerName();
+        localPlayerName = selectedName;
 
         if (!PlayerName.isValid(selectedName)) {
             menu.show("Please enter a valid player name.");
@@ -746,6 +777,7 @@ public class Main extends ApplicationAdapter {
 
         int selectedSlot = player.getInventory().getSelectedSlot();
 
+        // FIXME : when hunger bar is full food request shouldnt go thru
         client.sendTCP(new ConsumeItemRequest(selectedSlot));
     }
 
@@ -861,11 +893,15 @@ public class Main extends ApplicationAdapter {
         }
         worldObjectRenderer.render(batch, chunks, camera, player, otherPlayers.values(), mobs.values(), mobRenderer);
         worldObjectRenderer.renderImpacts(batch, Gdx.graphics.getDeltaTime());
-        batch.end();
 
+        entityNameRenderer.render(batch, camera, localPlayerName, player, otherPlayers, playerNames, mobs, faunaEntities);
+        
+        batch.end();
+        
         // Weather
         weatherRenderer.update(currentWeather, Gdx.graphics.getDeltaTime());
         weatherRenderer.render(camera, batch, isNight);
+        healthBarRenderer.render( camera, otherPlayers.values(), faunaEntities.values(), mobs.values());
 
         hud.render(
             Gdx.graphics.getDeltaTime(),
@@ -1015,6 +1051,8 @@ public class Main extends ApplicationAdapter {
         if (tileRenderer != null) tileRenderer.dispose();
         if (worldObjectRenderer != null) worldObjectRenderer.dispose();
         if (mobRenderer != null) mobRenderer.dispose();
+        if (entityNameRenderer != null) entityNameRenderer.dispose();
+        if (healthBarRenderer != null) healthBarRenderer.dispose();
         if (dayNightRenderer != null) dayNightRenderer.dispose();
         if (craftingMenu != null) craftingMenu.dispose();
         if (chatUI != null) chatUI.dispose();
@@ -1031,15 +1069,19 @@ public class Main extends ApplicationAdapter {
 
     private void applyMobSync(MobSync sync) {
         Set<String> activeIds = new HashSet<>();
+
         for (MobSnapshot mob : sync.mobs) {
             if (mob == null || mob.id == null || mob.id.isBlank() || mob.type == null
                 || !Float.isFinite(mob.x) || !Float.isFinite(mob.y)) {
                 continue;
             }
+
             activeIds.add(mob.id);
             mobs.put(mob.id, mob);
         }
+
         mobs.keySet().removeIf(id -> !activeIds.contains(id));
+
         if (mobRenderer != null) {
             mobRenderer.retainIds(activeIds);
         }

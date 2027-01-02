@@ -17,6 +17,8 @@ public class Fauna {
     private final String type;
     private float x;
     private float y;
+    private float health;
+    private float maxHealth;
     private float startX;
     private float startY;
     private float targetX;
@@ -108,12 +110,33 @@ public class Fauna {
         batch.draw(frame, x, y, 24f, 24f);
     }
 
+    public void setHealth(float health, float maxHealth) {
+        this.maxHealth = Math.max(0f, maxHealth);
+        this.health = Math.max(0f, Math.min(health, this.maxHealth));
+    }
+
     public String getId() {
         return id;
     }
 
     public float getY() {
         return y;
+    }
+
+    public String getType() {
+        return type;
+    }
+
+    public float getX() {
+        return x;
+    }
+    
+    public float getHealth() {
+        return health;
+    }
+
+    public float getMaxHealth() {
+        return maxHealth;
     }
 
     /**

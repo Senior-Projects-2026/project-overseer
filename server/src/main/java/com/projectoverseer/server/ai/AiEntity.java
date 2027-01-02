@@ -182,6 +182,10 @@ public class AiEntity implements Targetable, CombatTarget {
         return health;
     }
 
+    public float getMaxHealth() {
+        return config.maxHealth();
+    }
+
     public void setHealth(float health) {
         if (!Float.isFinite(health)) {
             throw new IllegalArgumentException("health must be finite");
